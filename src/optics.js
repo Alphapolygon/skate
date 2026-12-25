@@ -27,25 +27,29 @@ export function shafts(film,perspective,compact){
       uniform vec4 lamps;
       uniform float daylight;
       varying vec2 coord;
-      vec3 eyeAt(vec2 uv){
-        float z=perspective.w/(textureLod(depthMap,uv,0.).r*2.-1.+perspective.z);
+      // A reduced-resolution fragment can fall exactly between two depth
+      // texels. Pick one texel once and reconstruct its actual pixel centre.
+      vec3 eyeAt(ivec2 cell){
+        vec2 uv=(vec2(cell)+.5)/vec2(textureSize(depthMap,0));
+        float z=perspective.w/(texelFetch(depthMap,cell,0).r*2.-1.+perspective.z);
         return vec3((uv*2.-1.)/perspective.xy,-1.)*z;
       }
       // Choose the nearer neighbour on each axis to avoid joining a
       // foreground silhouette to a tree or mountain behind it.
-      vec3 tangentAt(vec3 p,vec2 offset){
-        vec3 a=p-eyeAt(coord-offset),b=eyeAt(coord+offset)-p;
+      vec3 tangentAt(vec3 p,ivec2 cell,ivec2 offset){
+        vec3 a=p-eyeAt(cell-offset),b=eyeAt(cell+offset)-p;
         return abs(a.z)<abs(b.z)?a:b;
       }
-      float occlusion(vec3 p,float jitter){
+      float occlusion(vec3 p,ivec2 cell,float jitter){
         bounce=vec4(0.);
-        if(-p.z>38.||quality==0)return 0.;
-        vec2 pixel=1./vec2(textureSize(depthMap,0));
-        vec3 dx=tangentAt(p,vec2(pixel.x,0.));
-        vec3 dy=tangentAt(p,vec2(0.,pixel.y));
+        ivec2 size=textureSize(depthMap,0);
+        // Keep both neighbours in bounds, even during a fullscreen resize.
+        if(-p.z>38.||quality==0||any(lessThan(cell,ivec2(1)))||any(greaterThanEqual(cell,size-1)))return 0.;
+        vec3 dx=tangentAt(p,cell,ivec2(1,0));
+        vec3 dy=tangentAt(p,cell,ivec2(0,1));
         vec3 normal=normalize(cross(dx,dy));
         float r=clamp(-p.z*.16,.18,1.36);
-        vec2 uvRadius=.5*r*perspective.xy/(-p.z);
+        vec2 radius=.5*r*perspective.xy*vec2(size)/(-p.z);
         vec2 dir=vec2(cos(jitter*6.283),sin(jitter*6.283));
         float sum=0.;
         // Reuse the hemisphere samples for single-bounce diffuse colour.
@@ -54,15 +58,16 @@ export function shafts(film,perspective,compact){
         int count=quality==3?18:(quality==2?12:6);
         for(int i=0;i<count;i++){
           float f=(float(i)+.63)/float(count);
-          vec2 uv=coord+uvRadius*dir*f*(.32+.68*f);
-          vec3 delta=eyeAt(uv)-p;
+          ivec2 tap=cell+ivec2(round(radius*dir*f*(.32+.68*f)));
+          tap=clamp(tap,ivec2(0),size-1);
+          vec3 delta=eyeAt(tap)-p;
           float d2=dot(delta,delta)+.000001;
           float above=max(0.,(dot(delta,normal)-.004)*inversesqrt(d2)-.075);
           // Favour the small gaps under cuffs, tyres and verge stones.
           float w=above*max(0.,1.-d2/(r*r))*(1.+.42*(1.-smoothstep(.0,.027,d2)));
           sum+=w;
           if(quality>=2 && w>.001){
-            vec3 c=textureLod(source,uv,0.).rgb;
+            vec3 c=texelFetch(source,tap,0).rgb;
             vec3 reflected=c/(vec3(1.)+c*.9);
             float luma=dot(reflected,vec3(.21,.72,.07));
             transfer+=w*max(vec3(0.),mix(vec3(luma),reflected,1.32));
@@ -99,10 +104,12 @@ export function shafts(film,perspective,compact){
         return min(1.,sum*(span/float(slices))*.19*phase*lamps.w);
       }
       void main(){
-        vec3 p=eyeAt(coord);
+        ivec2 size=textureSize(depthMap,0);
+        ivec2 cell=clamp(ivec2(coord*vec2(size)),ivec2(0),size-1);
+        vec3 p=eyeAt(cell);
         float reach=min(length(p),44.);
         float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-        float ao=occlusion(p,jitter);
+        float ao=occlusion(p,cell,jitter);
         float car=headlights(p,reach,jitter);
         float z=sqrt(reach/44.);
         if(daylight<=0.||reach<1.){
