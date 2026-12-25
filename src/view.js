@@ -1,7 +1,6 @@
 import * as T from '../vendor/three.module.min.js'
 import {point,bend,clamp,mix} from './ride.js'
 import {vehicles} from './vehicles.js'
-import {fleet,position} from './traffic.js'
 import {lens} from './lens.js'
 import {shot} from './replay.js'
 import {hill} from './hill.js'
@@ -112,6 +111,14 @@ export function view(canvas){
         cam.fov=vertical?76:49
       }
     }
+    const age=r.miss?r.time-r.miss.time:1
+    let rush=0
+    if(!opts.calm && !menu && !fall && age>=0 && age<.46){
+      const pulse=Math.min(1,age/.045)*(1-age/.46)**2
+      rush=r.miss.side*r.miss.strength*pulse
+      cam.fov+=Math.abs(rush)*7
+      roll+=rush*.028*Math.cos(age*26)
+    }
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
@@ -121,6 +128,6 @@ export function view(canvas){
     animate(p,time,r.off,!fall && !opts.calm && mode==='ride')
     scatter(s,opts.calm || impact?.vehicle!=null?null:impact)
     tracks(player.contacts,r.time,cam,!menu && !opts.calm)
-    capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm)
+    capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush)
   }
 }

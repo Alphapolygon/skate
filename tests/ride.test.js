@@ -1,20 +1,20 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {ride,step,bend,rankTimes,clamp,turns,length,crashSeconds,dt} from '../src/ride.js'
-import {fleet,position} from '../src/traffic.js'
+import {position} from '../src/traffic.js'
 import {tumble} from '../src/crash.js'
 
 // Aim for the free lane or the centre of a raised truck. The keyboard
 // driver can only change buttons every 250 ms, with no analogue steering.
-function run(style){
-  const r=ride()
+function run(style,seed=11*491){
+  const r=ride(()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296))
   let input
   while(!r.done && r.time<180){
     const {s,v,x,tuck,drag}=r.p
     if(style!=='keys' || r.tick%30===0){
       let severity=0
       for(let d=0;d<.82*v;d+=3)severity=Math.max(severity,Math.abs(bend(s+d).curve))
-      const car=fleet.find(c=>{
+      const car=r.fleet.find(c=>{
         const gap=position(c,r)-s
         return gap>=-c.half-1 && gap<Math.max(34,1.64*(v-c.speed))
       })
@@ -28,6 +28,7 @@ function run(style){
     const result=step(r,input)
     if(style!=='tuck')assert.ok(!['off','crash'].includes(result),'Lost control at '+r.p.s)
   }
+  assert.equal(r.starts.length,18)
   assert.equal(r.splits.length,3)
   assert.equal(r.p.s,length)
   return r

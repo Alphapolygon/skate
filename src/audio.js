@@ -28,6 +28,24 @@ export class RoadSound {
       this.wheels.freq.setTargetAtTime(340+p.v*29+Math.abs(p.lean)*360,t,.055)
     }
   }
+  pass({side,strength}){
+    if(!this.ctx)return
+    const c=this.ctx,t=c.currentTime
+    const noise=c.createBufferSource(),filter=c.createBiquadFilter()
+    const volume=c.createGain(),pan=c.createStereoPanner()
+    noise.buffer=this.noise
+    filter.type='bandpass'
+    filter.Q.value=.75
+    filter.frequency.setValueAtTime(1650,t)
+    filter.frequency.exponentialRampToValueAtTime(145,t+.36)
+    volume.gain.setValueAtTime(0,t)
+    volume.gain.linearRampToValueAtTime(.57*strength,t+.035)
+    volume.gain.exponentialRampToValueAtTime(.001,t+.44)
+    pan.pan.setValueAtTime(side*.88,t)
+    pan.pan.linearRampToValueAtTime(side*.26,t+.4)
+    noise.connect(filter).connect(volume).connect(pan).connect(c.destination)
+    noise.start(t,.65,.45)
+  }
   crash(){
     if(!this.ctx)return
     const c=this.ctx

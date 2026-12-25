@@ -26,8 +26,8 @@ const format=t=>{
   return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
 }
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
-const timesKey='mill-road.v4.times'
-let frames=[],playhead=0,playingCrash,verges
+const timesKey='mill-road.v5.times'
+let frames=[],playhead=0,playingCrash,playingMiss,verges
 let closeAction=null,bind=null
 let scores=rankTimes([read(timesKey)].flat())
 let hour=0
@@ -183,7 +183,7 @@ function finish(){
 }
 function replay(){
   playhead=0
-  playingCrash=null
+  playingCrash=playingMiss=null
   verges=mounts(frames)
   transition('replay')
   $('course').innerHTML='<em>'+opts.rider+'</em> '+format(r.time)
@@ -195,6 +195,8 @@ function playback(elapsed){
   const crash=pose.crash?.start
   if(crash!=null && crash!==playingCrash && !opts.mute)sound.crash()
   playingCrash=crash
+  if(pose.miss && pose.miss!==playingMiss && playhead-pose.miss.time<.25 && !opts.mute)sound.pass(pose.miss)
+  playingMiss=pose.miss
   sound.update(opts.mute||pose.crash?null:{...pose.p,off:pose.off})
   text('replayTime',format(playhead)+'   ·   '+Math.round((pose.crash?.v??pose.p.v)*3.6)+' KM/H')
   $('played').style.width=100*playhead/r.time+'%'
@@ -212,6 +214,7 @@ function results(){
     r.splits.map((split,i)=>'<div class="row">'+gates[i].name+
     '<span>'+format(split)+'</span>'+(best?'<small>'+delta(split,best.splits[i])+'</small>':'')+'</div>').join('')+
     '<div class="row">Truck slides<span>'+r.passes+' / 4</span></div>'+
+    '<div class="row">Near misses<span>'+r.misses+'</span></div>'+
     (r.falls?'<p>'+r.falls+' wipeout'+(r.falls===1?'':'s')+' · recovery included in your time</p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
   dialog(heading,summary,[['Run again',start,'primary'],['Watch replay',replay],['Local times',leaderboard],['Change rider',home]])
@@ -310,6 +313,7 @@ function simulate(elapsed){
     acc-=dt
     const event=step(r,input)
     record(frames,r,hour,event)
+    if(r.miss?.time===r.time && !opts.mute)sound.pass(r.miss)
     if(event==='crash'){
       if(!opts.mute)sound.crash()
     }else if(event==='split'){

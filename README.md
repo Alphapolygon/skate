@@ -19,13 +19,13 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 
 The course drops 407 m through 19 bends, including a 131° left at the Elbow and two linked switchbacks. Tuck on the opening descent for speeds above 120 km/h. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
-Parked SUVs, oncoming vehicles and slower downhill traffic share the road. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. The results show how many trucks you cleared underneath. The race display has no driving instructions or turn warnings.
+Each run shuffles the order, positions, speeds and directions of 18 moving vehicles. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
 
-Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. You recover after 2.35 seconds. Near traffic you may restart a short distance uphill to leave room for steering. The clock keeps running throughout.
+Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. Traffic keeps moving during the tumble. You recover after 2.35 seconds on the open side of any nearby vehicle. The clock keeps running throughout.
 
 The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls for tuck and drag.
 
-Fern Gate, The Elbow and Last Post give cumulative split times compared with your fastest run. The ten fastest finishes are stored in this browser, separate from records from older layouts. Traffic runs have their own leaderboard. Only completed runs count.
+Fern Gate, The Elbow and Last Post give cumulative split times compared with your fastest run. The ten fastest finishes are stored in this browser, separate from records from older layouts. Randomized traffic runs have their own leaderboard. Only completed runs count.
 
 Each finish starts an automatic replay with roadside, tracking and chase cameras. Choose **Skip to results** to see your peak speed, splits and rank. Select **Watch replay** for another viewing. The recording stays in memory until you start a new run, return to the title screen or close the tab. Reduced motion uses a steady chase camera in replay.
 

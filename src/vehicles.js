@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js'
 import {point,bend,bankAngle} from './ride.js'
-import {fleet,position} from './traffic.js'
+import {models,position} from './traffic.js'
 
 const cube=new T.BoxGeometry()
 const tire=new T.CylinderGeometry(1,1,1,24)
@@ -30,12 +30,12 @@ function parts(parent,geometry=cube,material=matte){
   return {add,finish}
 }
 
-function build(scene,car){
+function build(scene,model){
   const body=new T.Group()
   scene.add(body)
   const panels=parts(body),lamps=parts(body,cube,luminous)
   const box=panels.add,lit=lamps.add
-  const {color,lift}=car
+  const {color,lift}=model
   const r=lift?.62:.395,axle=lift?2.05:1.47,track=lift?1.14:.849
   const wheels=[]
   for(const s of [-1,1])for(const end of [-1,1]){
@@ -146,7 +146,7 @@ function build(scene,car){
   }
   panels.finish();lamps.finish()
   const back=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),basis=new T.Matrix4()
-  return (d,s)=>{
+  return (car,d,s,start)=>{
     body.visible=d-s<125 && d-s> -52
     if(!body.visible)return
     const a=point(d-axle,car.x),b=point(d+axle,car.x)
@@ -158,18 +158,18 @@ function build(scene,car){
     up.crossVectors(back,right).normalize()
     back.crossVectors(right,up)
     body.quaternion.setFromRotationMatrix(basis.makeBasis(right,up,back))
-    for(const wheel of wheels)wheel.rotation.x=-Math.abs(d-car.start)/r
+    for(const wheel of wheels)wheel.rotation.x=-Math.abs(d-start)/r
   }
 }
 
 export function vehicles(scene){
-  const fleetModels=fleet.map(car=>build(scene,car))
+  const fleetModels=models.map(car=>build(scene,car))
   return run=>{
     let nearest
     const s=run.p.s
-    for(const car of fleet){
+    for(const car of run.fleet){
       const d=position(car,run),gap=d-s
-      fleetModels[car.id](d,s)
+      fleetModels[car.id](car,d,s,run.starts[car.order]?.s)
       if(Math.abs(gap)<Math.abs(nearest?.gap??20))nearest={car,gap}
     }
     return nearest

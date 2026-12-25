@@ -1,4 +1,4 @@
-import {fleet,moveTraffic,contact,position} from './traffic.js'
+import {traffic,moveTraffic,contact,position} from './traffic.js'
 
 export const length = 1720
 export const gates = [
@@ -50,28 +50,22 @@ export function point(s,x=0,y=0) {
 export const dt=1/120
 export const crashSeconds=2.35
 
-export function ride() {
+export function ride(random=Math.random) {
   const p={s:0,x:0,v:8,lean:0,tuck:0,drag:0,wave:0}
-  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0,starts:{},stops:{},under:null,passes:0}
+  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0,
+    fleet:traffic(random),starts:[],under:null,passes:0,close:null,miss:null,misses:0}
 }
 
 function recover(r){
   let x=Math.sign(r.p.x)*1.15
-  // Leave enough of a run-up to steer again after a crash beside a car.
-  // Never rewind through a gate or back across an earlier vehicle.
-  const obstacle=fleet.find(car=>{
+  // Cars keep rolling during the tumble. Restart on the clear side of
+  // any vehicle still nearby, without rewinding into the previous car.
+  const obstacle=r.fleet.find(car=>{
     const gap=position(car,r)-r.p.s
-    return gap>=-car.half-.8 && gap<12
+    return gap>=-car.half-.8 && gap<22
   })
-  if(obstacle){
-    const floor=gates[r.splits.length-1]?.s??0
-    const previous=fleet[obstacle.id-1]
-    const cleared=previous?position(previous,r)+previous.half+2:0
-    const d=position(obstacle,r)
-    r.p.s=Math.min(r.p.s,Math.max(floor,cleared,d-21))
-    x=-Math.sign(obstacle.x)*(obstacle.lift?2.23:1.55)
-  }
-  r.under=null
+  if(obstacle)x=-Math.sign(obstacle.x)*(obstacle.lift?2.23:1.55)
+  r.under=r.close=null
   Object.assign(r.p,{x,v:8,lean:0,tuck:0,drag:0,wave:0})
   r.crash=null
   r.waveEnd=-1
@@ -111,16 +105,16 @@ export function step(r,input) {
   const collision=contact(r)
   if(collision && collision!=='clear'){
     const side=collision.x>0?1:-1
-    if(collision.speed)r.stops={...r.stops,[collision.id]:position(collision,r)}
     r.crash={age:0,start:r.time,v:p.v,side,lateral:Math.abs(r.dx),vehicle:collision.id,
       origin:p.x}
-    r.under=null
+    r.under=r.close=null
     r.falls++
     p.v=0
     return 'crash'
   }
   if(Math.abs(p.x)>3.36){
     if(p.v>13 || Math.abs(r.dx)>3.15){
+      r.close=null
       r.crash={age:0,start:r.time,v:p.v,side:Math.sign(p.x),lateral:Math.abs(r.dx)}
       r.falls++
       p.v=0
@@ -144,6 +138,7 @@ export function step(r,input) {
     return 'finish'
   }
   if(collision==='clear')return 'clear'
+  if(r.miss?.time===r.time)return 'near'
 }
 
 export const riders=['Pip','Kit']

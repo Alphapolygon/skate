@@ -1,84 +1,121 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {ride,step} from '../src/ride.js'
-import {contact,fleet,position} from '../src/traffic.js'
+import {contact,moveTraffic,position,traffic} from '../src/traffic.js'
 import {record,sample} from '../src/replay.js'
 
+function random(seed){
+  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+}
+
+function encounter(lift=false,speed=6){
+  const r=ride(random(1))
+  const car=r.fleet.find(c=>c.lift===lift)
+  Object.assign(car,{order:0,speed,x:lift?0:1.1})
+  r.fleet=[car]
+  r.starts=[{s:100,time:0}]
+  Object.assign(r.p,{s:100,v:30,x:car.x})
+  return {r,car}
+}
+
+test('retries shuffle all 18 moving vehicles with four distinct trucks',()=>{
+  const layouts=new Set()
+  for(let seed=1;seed<=100;seed++){
+    const cars=traffic(random(seed))
+    layouts.add(cars.map(c=>c.id).join(','))
+    assert.equal(new Set(cars.map(c=>c.id)).size,18)
+    assert.equal(cars.filter(c=>c.lift).length,4)
+    for(const [i,car] of cars.entries()){
+      assert.ok(Math.abs(car.speed)>=4.5)
+      if(i)assert.ok(car.s-cars[i-1].s>=60)
+    }
+  }
+  assert.equal(layouts.size,100)
+})
+
 test('the opening requires a tuck, clear wheels and space for both hands',()=>{
-  const truck=fleet.find(c=>c.lift)
-  const r=ride()
-  Object.assign(r.p,{s:truck.s,x:truck.x,v:32})
-  assert.equal(contact(r),truck)
+  const {r,car}=encounter(true)
+  assert.equal(contact(r),car)
   r.p.tuck=1
   r.p.x+=.7
-  assert.equal(contact(r),truck)
-  r.p.x=truck.x
+  assert.equal(contact(r),car)
+  r.p.x=car.x
   r.p.wave=1
-  assert.equal(contact(r),truck)
+  assert.equal(contact(r),car)
   r.p.wave=0
   assert.equal(contact(r),undefined)
-  assert.equal(r.under,truck.id)
+  assert.equal(r.under,car.id)
   assert.equal(r.passes,0)
   r.p.s+=5
   assert.equal(contact(r),'clear')
   assert.equal(contact(r),undefined)
   assert.equal(r.passes,1)
-  Object.assign(r.p,{x:fleet[0].x,s:fleet[0].s})
-  assert.equal(contact(r),fleet[0])
+  assert.equal(r.misses,0)
 })
 
-test('parked vehicles stay put, moving vehicles travel in both directions and never stack up',()=>{
-  const r=ride()
-  let previous=-Infinity
-  const signs=new Set()
-  for(const car of fleet){
-    r.starts[car.id]=0
-    r.time=0
-    const a=position(car,r)
-    r.time=2
-    const b=position(car,r)
-    assert.equal(b-a,car.speed*2)
-    signs.add(Math.sign(b-a))
-    r.time=80
-    const end=position(car,r)
-    assert.ok(Math.min(a,end)-car.half>previous+6)
-    previous=Math.max(a,end)+car.half
+test('traffic keeps moving through an impact and replay preserves the same path',()=>{
+  for(const speed of [-11,6]){
+    const {r,car}=encounter(false,speed),frames=[]
+    record(frames,r,12)
+    assert.equal(step(r,{}),'crash')
+    record(frames,r,12,'crash')
+    for(let i=0;r.crash&&i<300;i++){
+      const event=step(r,{})
+      record(frames,r,12,event)
+    }
+    assert.equal(r.crash,null)
+    assert.equal(r.misses,0)
+    assert.equal(contact(r),undefined)
+    for(const t of [.6,1,1.8,2.1]){
+      const frame=sample(frames,t)
+      assert.equal(frame.fleet[0].id,car.id)
+      assert.equal(position(frame.fleet[0],frame),100+speed*t)
+    }
   }
-  assert.equal(signs.size,3)
 })
 
-test('a hit stops a moving SUV, the replay preserves the approach and recovery leaves room',()=>{
-  const car=fleet.find(c=>c.speed<0)
-  const r=ride(),frames=[]
-  Object.assign(r.p,{s:car.start-103,x:car.x,v:26})
-  record(frames,r,12)
-  for(let i=0;i<720&&!r.crash;i++){
-    // Follow this lane to deliberately hit the car.
-    r.p.x=car.x
-    const event=step(r,{})
-    record(frames,r,12,event)
-  }
-  assert.equal(r.crash.vehicle,car.id)
-  const hit=position(car,r)
-  for(let i=0;r.crash&&i<300;i++){
-    const event=step(r,{})
-    record(frames,r,12,event)
-    assert.equal(position(car,r),hit)
-  }
-  assert.equal(r.crash,null)
-  assert.equal(position(car,sample(frames,0)),car.start)
-  assert.ok(position(car,sample(frames,1))<car.start)
-  assert.equal(position(car,sample(frames,r.time-.2)),hit)
-  assert.ok(hit-r.p.s>=15)
-  assert.equal(contact(r),undefined)
+test('the next vehicle waits until the previous one has cleared the rider',()=>{
+  const r=ride(random(34))
+  r.p.s=25
+  moveTraffic(r)
+  const [a,b]=r.fleet
+  r.p.s=b.s-110
+  r.starts[0]={s:r.p.s+3,time:0}
+  moveTraffic(r)
+  assert.equal(position(b,r),Infinity)
+  r.p.s=position(a,r)+7
+  moveTraffic(r)
+  assert.ok(position(b,r)-r.p.s>=49)
+  assert.ok(Number.isFinite(position(b,r)))
 })
 
-test('crashing beside a truck never forces a second collision',()=>{
-  const r=ride()
-  Object.assign(r.p,{x:3.37,s:275,v:28})
-  assert.equal(step(r,{}),'crash')
-  for(let i=0;r.crash&&i<300;i++)step(r,{})
-  assert.ok(r.p.s<=260)
-  assert.ok(Math.abs(r.p.x)>2)
-  assert.equal(contact(r),undefined)
+test('near misses count once on exit, keep their side and replay on the same frame',()=>{
+  for(const side of [-1,1]){
+    const {r,car}=encounter(false,-10),frames=[]
+    car.x=side*1.1
+    r.p.x=-side*.43
+    record(frames,r,12)
+    for(let i=0;i<38;i++){
+      const event=step(r,{tuck:1})
+      record(frames,r,12,event)
+    }
+    assert.equal(r.misses,1)
+    assert.equal(r.miss.side,side)
+    assert.equal(sample(frames,r.miss.time-.001).miss,null)
+    assert.deepEqual(sample(frames,r.miss.time).miss,r.miss)
+  }
+})
+
+test('wide passes, crawling past a car and a last-second hit give no near miss',()=>{
+  for(const [x,v,crash] of [[-1.6,31,false],[-.43,10,false],[-.43,31,true]]){
+    const {r}=encounter()
+    Object.assign(r.p,{x,v})
+    step(r,{})
+    if(crash)r.p.x=.6
+    step(r,{})
+    assert.equal(!!r.crash,crash)
+    r.p.s+=10
+    contact(r)
+    assert.equal(r.misses,0)
+  }
 })
