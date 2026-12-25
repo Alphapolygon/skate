@@ -1,24 +1,10 @@
 import {traffic,moveTraffic,contact,position} from './traffic.js'
 
-export const length = 1720
-export const gates = [
-  {s:403, name:'Fern Gate'}, {s:925, name:'The Elbow'}, {s:1515, name:'Last Post'}
-]
+import {tracks} from './tracks.js'
+
+export let course,length,gates,turns
 export const clamp = (x,l,h) => Math.max(l,Math.min(h,x))
 export const mix = (a,b,f) => a+(b-a)*f
-// Distance and compass heading. The derivative drives both the banking and the handling.
-export const turns = [
-  // Steep launch, fast sweeper and a tightening left.
-  [0,0],[44,0],[131,35],[176,35],[255,-48],[265,-48],[330,12],
-  [341,12],[396,48],[416,48],[495,-62],[508,-62],[577,22],
-  // Offset gates lead into the 131 degree Elbow.
-  [594,22],[655,-26],[666,-26],[730,25],[774,25],[826,65],
-  [842,65],[931,-66],[946,-66],[1010,7],[1021,7],[1088,-33],
-  // A steep chute and back-to-back switchbacks.
-  [1110,-33],[1180,46],[1215,46],[1287,-63],[1299,-63],[1376,52],
-  [1392,52],[1454,-21],[1490,-21],[1555,33],[1568,33],[1630,-29],
-  [1640,-29],[1694,6],[1760,6]
-]
 export function bend(s) {
   let i=1
   while(i<turns.length-1 && s>turns[i][0]) i++
@@ -28,14 +14,23 @@ export function bend(s) {
     curve:Math.sin(f)*(v-u)*Math.PI**2/(360*(b-a))}
 }
 // s measures distance along the surface, including the vertical drop.
-export function grade(s){
-  return .235+.094*Math.sin(.014*s+.2)+.052*Math.sin(.043*s-1.6)+.026*Math.cos(.091*s)
+export const grade=s=>course.grade(s)
+const route=[]
+// A course is changed only from the title or results screen.
+export function selectTrack(index){
+  if(!tracks[index])throw new RangeError('Unknown track')
+  course=tracks[index]
+  length=course.length
+  gates=course.gates
+  turns=course.turns
+  route.length=0
+  route.push({x:0,y:0,z:0})
+  for(let i=0;i<length+104;i++){
+    const {angle}=bend(i+.5),drop=grade(i+.5),run=Math.sqrt(1-drop*drop)
+    route.push({x:route[i].x+Math.sin(angle)*run,y:route[i].y-drop,z:route[i].z-Math.cos(angle)*run})
+  }
 }
-const route=[{x:0,y:0,z:0}]
-for(let i=0;i<length+104;i++){
-  const {angle}=bend(i+.5),drop=grade(i+.5),run=Math.sqrt(1-drop*drop)
-  route.push({x:route[i].x+Math.sin(angle)*run,y:route[i].y-drop,z:route[i].z-Math.cos(angle)*run})
-}
+selectTrack(0)
 export function elevation(s){
   const i=clamp(Math.floor(s),0,route.length-2)
   return mix(route[i].y,route[i+1].y,s-i)
@@ -53,7 +48,7 @@ export const crashSeconds=2.35
 export function ride(random=Math.random) {
   const p={s:0,x:0,v:8,lean:0,tuck:0,drag:0,wave:0}
   return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0,
-    fleet:traffic(random),starts:[],under:null,passes:0,close:null,miss:null,misses:0}
+    fleet:traffic(random,length),starts:[],under:null,passes:0,close:null,miss:null,misses:0}
 }
 
 function recover(r){

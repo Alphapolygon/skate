@@ -17,14 +17,14 @@ function shuffle(list,random){
 
 // Spread four trucks along the course. Vary order, offsets, direction and pace
 // while reserving enough road for the next lane change.
-export function traffic(random=Math.random){
+export function traffic(random=Math.random,length=1720){
   const small=shuffle(models.filter(m=>!m.lift),random)
   const large=shuffle(models.filter(m=>m.lift),random)
   const slots=[1,5,10,14].map(i=>i+Math.floor(random()*3))
   let lane=0,streak=0
   return models.map((_,i)=>{
     const model=(slots.includes(i)?large:small).pop()
-    const s=105+91*i+(random()-.5)*31
+    const s=(105+91*i+(random()-.5)*31)*length/1720
     const down=i<models.length-1 && random()<.47
     const speed=down?4.5+random()*2:-8-random()*5
     let side=random()<.5?-1:1

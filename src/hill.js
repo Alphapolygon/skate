@@ -1,11 +1,44 @@
 import * as T from '../vendor/three.module.min.js'
-import {point,bend,gates,mix,length,grade,bankAngle} from './ride.js'
+import {spruce,grass,foliage,seasons} from './woods.js'
+import {course,point,bend,gates,mix,length,grade,bankAngle} from './ride.js'
 
 let seed=2345
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const pick=a=>a[Math.floor(random()*a.length)]
-const box=new T.BoxGeometry(), rock=new T.DodecahedronGeometry(1), cone=new T.ConeGeometry(1,1,7)
-const trunk=new T.CylinderGeometry(.65,1,1,7), tuft=new T.ConeGeometry(1,1,3)
+const box=new T.BoxGeometry(), rock=new T.DodecahedronGeometry(1)
+const trunk=new T.CylinderGeometry(.65,1,1,7)
+// Eroded sandstone columns. Warp a rounded profile in layers, with an
+// unbroken grain pattern around the circumference and darker seams.
+function sandstone(){
+  const geometry=new T.SphereGeometry(1,30,26)
+  const pos=geometry.attributes.position
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+    const a=Math.atan2(z,x)
+    const cut=.95+.077*Math.sin(a*7+y)+.061*Math.cos(a*13-y*3)
+      +.032*Math.sin(32*y+3*x)+.025*Math.cos(21*z+2*y)
+    const rounded=n=>Math.sign(n)*Math.abs(n)**.69
+    pos.setXYZ(i,rounded(x)*cut,rounded(y)+.04*Math.cos(a*4)*Math.hypot(x,z),rounded(z)*cut)
+  }
+  geometry.computeVertexNormals()
+  const c=document.createElement('canvas'),n=512
+  c.width=c.height=n
+  const ctx=c.getContext('2d'),im=ctx.createImageData(n,n)
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const a=i/n*2*Math.PI
+    const y=j+2*Math.sin(4*a+j*.04)+4*Math.cos(a*2)
+    const seam=Math.sin(.21*y+.8*Math.cos(.16*y))
+    const grain=20*Math.sin(a*16+.41*Math.sin(y*.08))+14*Math.sin(y*.81)
+    const value=212+grain+seam*22-52*Math.pow(Math.max(0,seam),16)+(random()-.5)*60
+    im.data.set([value,value,value,255],(j*n+i)*4)
+  }
+  ctx.putImageData(im,0,0)
+  const map=new T.CanvasTexture(c)
+  map.wrapS=T.RepeatWrapping
+  map.anisotropy=4
+  return {geometry,material:new T.MeshLambertMaterial({map})}
+}
+const crag=sandstone()
 const mat=new T.MeshLambertMaterial({flatShading:true,side:T.DoubleSide})
 const dummy=new T.Object3D()
 function batch(parent){
@@ -20,9 +53,11 @@ function batch(parent){
   }
   function finish(){
     for(const [shape,list] of groups){
-      const mesh=new T.InstancedMesh(shape,mat,list.length)
+      const material=shape===crag.geometry?crag.material:
+        shape===grass||shape===spruce?foliage(shape,course.index===2):mat
+      const mesh=new T.InstancedMesh(shape,material,list.length)
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
-      mesh.castShadow=shape!==tuft
+      mesh.castShadow=shape!==grass
       mesh.receiveShadow=true
       parent.add(mesh)
     }
@@ -36,7 +71,9 @@ function asphalt(){
   const im=ctx.createImageData(768,768)
   for(let i=0;i<im.data.length;i+=4){
     const x=(i/4%768)/768
-    let l=151+random()*25+Math.cos(x*16)*3-23*Math.pow(2*x-1,8)
+    const y=Math.floor(i/3072)/768
+    const wear=Math.exp(-((Math.abs(x-.5)-.177)**2)*175)
+    let l=137+random()*36+Math.sin(34*x+Math.sin(y*12.566))*4-14*wear-29*Math.pow(2*x-1,8)
     if(random()<.06) l+=random()*85-50
     im.data.set([l-7,l-2,l,255],i)
   }
@@ -44,6 +81,21 @@ function asphalt(){
   for(let i=0;i<5000;i++){
     ctx.fillStyle=random()>.5?'#40293820':'#f1e4d533'
     ctx.fillRect(random()*768,random()*768,random()*3,random()*5)
+  }
+  // Crumbled edges, longitudinal scuff marks and patched seams.
+  for(let i=0;i<650;i++){
+    const x=random()*768,y=random()*768
+    ctx.fillStyle=random()<.5?'#131a2320':'#e3dbbd1b'
+    ctx.fillRect(x,y,.4+random()*1.7,random()*48)
+  }
+  for(const start of [28,713,86,605]){
+    let x=start,y=random()*340
+    ctx.beginPath();ctx.moveTo(x,y)
+    for(let i=0;i<30;i++){
+      x+=random()*16-8;y+=random()*9
+      ctx.lineTo(x,y)
+    }
+    ctx.lineWidth=1.2;ctx.strokeStyle='#231c1960';ctx.stroke()
   }
   const map=new T.CanvasTexture(c)
   map.wrapS=map.wrapT=T.RepeatWrapping
@@ -84,13 +136,16 @@ function bank(s,x){
   const rise=.25+.26*Math.cos(s*.053+side*2.7)+.09*Math.sin(s*.42)
   return Math.min(u-3.32,6)*rise+Math.max(0,u-9)*.08
 }
-const greens=['#54893e','#769d3e','#94ae48','#abc74e','#709b42']
-const shrubs=['#528730','#739e27','#a4bb36','#376e39','#b8c945']
-const pines=[['#134a40','#1a6050','#31815c'],['#174f49','#246651','#478a55'],['#1b5040','#347345','#62903e'],['#0c3c39','#154d42','#28674c']]
 function terrain(scene){
+  const season=seasons[course.index],greens=season.field
+  const ridge=course.index===1,winter=course.index===2,hollow=course.index===3
   const road=new T.MeshLambertMaterial({map:asphalt()})
   const line=new T.MeshLambertMaterial({color:0xfff8d8})
-  const ground=new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})
+  const grit=road.map.clone()
+  grit.repeat.set(2,2)
+  grit.colorSpace=T.NoColorSpace
+  grit.needsUpdate=true
+  const ground=new T.MeshLambertMaterial({map:grit,vertexColors:true,side:T.DoubleSide})
   const chunks=[]
   for(let start=-32;start<length+56;start+=32){
     const end=start+32, group=new T.Group()
@@ -104,7 +159,7 @@ function terrain(scene){
       strip(3,3.32,ground,0,['#ac9263','#ad915d','#967c50'])
       strip(3.32,4.7,ground,0,greens)
       strip(4.7,9,ground,0,greens)
-      strip(9,24,ground,0,['#46663b','#38573c','#69923f'])
+      strip(9,24,ground,0,greens)
       for(let s=start;s<end;s++){
         const yaw=-bend(s).angle
         const at=(d,h=0,t=s)=>point(t,d*side,bank(t,d*side)+h)
@@ -122,31 +177,33 @@ function terrain(scene){
           put(box,at(3.28,.57),'#263231',.135,.19,.15,yaw)
           put(box,at(3.28,.59),'#ff952e',.085,.082,.16,yaw)
         }
-        for(let j=0;j<3;j++){
-          const d=3.55+random()*4.6,t=s+random(),h=Math.min((d-3.24)*.67,random()**2*.63+.11)
-          const stone=random()<.19
-          put(rock,at(d,h*.14,t),stone?pick(['#7f7664','#746e5f','#9a9885']):pick(shrubs),h*1.3,h,h*1.5,random()*6,.22)
-        }
-        for(let j=0;j<11;j++){
-          const d=3.31+random()**2*1.8,h=.1+random()*.32,t=s+random()
-          put(tuft,at(d,h*.32,t),pick(['#b2c749','#d4d85b','#7ca832','#638c2b']),.06,h,.055,random()*6,random()-.5)
-          if(random()<.058)put(rock,at(d,h*.81,t),pick(['#ffb629','#fff4ba']),.05,.05,.05)
-        }
         for(let j=0;j<2;j++){
-          let d=4.8+random()*11
-          if(s<46 && s>0 && side===1 && s>13) continue
-          if(s<13 && s>=-2 && side===1 && d<8)continue
-          if(j===1 && random()<.45)continue
-          const t=s+random(),h=5+random()*12,w=h*(.12+random()*.07),colors=pick(pines)
-          put(trunk,at(d,h*.29-1,t),'#49332b',w*.122,h*.68+2,w*.122,random())
-          for(let k=0;k<3;k++){
-            const radius=w*(1-.18*k)
-            put(cone,at(d,h*(.45+.18*k),t),colors[k],radius,h*.46,radius,random()*6)
-          }
+          const d=3.54+random()*4.6,t=s+random(),h=.08+random()**3*.62
+          put(rock,at(d,h*.09,t),winter?'#c5ceda':pick(greens),h*1.6,h*.68,h*1.7,random()*6,.22)
         }
-        if(s%2===0){
-          const h=7+random()*14
-          put(cone,at(18+random()*8,h*.36),'#25574e',3,h,3,random())
+        for(let j=0;j<3;j++){
+          const d=3.65+random()**2*2.35,h=(.17+random()*.38)*(winter?.56:1),t=s+random()
+          if(!winter)put(grass,at(d,h*.27,t),pick(season.grass),.96,h,.96,random()*3)
+        }
+        // Exposed rock cuts alternate with open sections on Copper Ridge.
+        const cliff=ridge && (side===-1?Math.cos(s*.021)>-.41:Math.sin(s*.023)<-.64)
+        if(cliff && s%3===0){
+          const h=3+random()*5,d=9+random()*2
+          put(crag.geometry,at(d,h*.16),pick(['#885136','#ac704c','#995339','#734431']),3.65,h,4.3,random()*2,.12)
+        }
+        const count=cliff?0:ridge?1:2
+        for(let j=0;j<count;j++){
+          const d=5.1+random()*12
+          if(s<46 && s>13 && side===1)continue
+          if(s<13 && s>=-2 && side===1 && d<8)continue
+          if(j===1 && random()>(hollow?.78:.38))continue
+          const t=s+random(),h=(6+random()*12)*(ridge?.65:1),w=h*(.32+random()*.18)
+          put(trunk,at(d,h*.25-.4,t),'#49332b',w*.035,h*.56+1,w*.035,random())
+          put(spruce,at(d,h*.5,t),pick(season.trees),w,h,w,random()*3)
+        }
+        if(s%3===0){
+          const h=10+random()*13
+          put(spruce,at(18+random()*5,h*.43),pick(season.trees),h*.45,h,h*.45,random()*3)
         }
         if((s%9===0 && bend(s).curve*side<-.013) || side===-1 && s===12){
           put(box,at(3.68,.7),'#373532',.08,1.45,.08,yaw)
@@ -199,8 +256,31 @@ function markers(scene){
   finish()
 }
 export function hill(scene){
-  const chunks=terrain(scene)
-  markers(scene)
+  let loaded,land,chunks
+  function rebuild(){
+    if(land){
+      scene.remove(land)
+      const resources=new Set()
+      land.traverse(obj=>{
+        if(obj.isInstancedMesh)obj.dispose()
+        else if(obj.isMesh){
+          resources.add(obj.geometry)
+          resources.add(obj.material)
+          if(obj.material.map)resources.add(obj.material.map)
+        }
+      })
+      for(const item of resources)item.dispose()
+    }
+    seed=course.seed
+    land=new T.Group()
+    chunks=terrain(land)
+    markers(land)
+    scene.add(land)
+    loaded=course
+    day[1]=seasons[course.index].fog
+    day[4]=['#fff5e0','#ffe9c2','#e1efff','#ffebca'][course.index]
+    last=undefined
+  }
   const sky=new T.Group()
   scene.add(sky)
   const mountains=[]
@@ -208,17 +288,23 @@ export function hill(scene){
     const material=new T.MeshBasicMaterial({vertexColors:true,fog:false,side:T.DoubleSide})
     mountains.push(material)
     const pos=[],colors=[]
-    const peak=Array.from({length:96},()=>random()*.14)
-    for(let j=0;j<96;j++){
-      function pt(i,top){
-        const a=i/96*2*Math.PI
-        const r=186-k*27
-        return [r*Math.sin(a),top?r*(.16-k*.085+peak[i%96]+.08*Math.sin(5*a+2*k)):-65,r*Math.cos(a)]
+    // Overlapping, haze-softened ridges with continuous silhouettes.
+    const n=768
+    function ridge(i){
+      const a=i/n*2*Math.PI,r=186-k*27
+      let h=.24-.092*k
+      for(const frequency of [5,13,31,76,151,309]){
+        h+=.46/frequency*Math.sin(a*frequency+k*4.3+frequency)
       }
-      pos.push(...pt(j,true),...pt(j,false),...pt(j+1,true),...pt(j+1,true),...pt(j,false),...pt(j+1,false))
-      for(let i=0;i<2;i++){
-        const c=.76+random()*.24
-        for(let z=0;z<3;z++)colors.push(c,c,c)
+      const c=.59+.052*Math.cos(a*7+2*k)+.015*Math.sin(a*24)
+      return {x:r*Math.sin(a),z:r*Math.cos(a),y:r*h,c}
+    }
+    for(let j=0;j<n;j++){
+      const a=ridge(j),b=ridge(j+1)
+      for(const [p,top] of [[a,1],[a,0],[b,1],[b,1],[a,0],[b,0]]){
+        pos.push(p.x,top?p.y:-65,p.z)
+        const c=top?p.c:1.04
+        colors.push(c,c,c)
       }
     }
     const geo=new T.BufferGeometry()
@@ -250,12 +336,16 @@ export function hill(scene){
   const evening=['#a172a5','#ffc3a0','#ecbce5','#d88270','#ffac54',1.17,2,.34]
   const palette=[[0,...dark],[5,...dark],[6.5,...dawn],[9,...day],[16,...day],
     [18.5,...evening],[20.5,...dark],[24,...dark]]
-  const daylight=['#bde3ed','#89c3d2','#62a8b7']
+  const daylight=[
+    ['#bde3ed','#89c3d2','#62a8b7'],['#f5d6c6','#c1a094','#937e75'],
+    ['#d3e6fb','#9cc4da','#7392b0'],['#b4c6bf','#779f97','#486a65']
+  ]
   const moonlight=['#293a62','#1f3252','#142741']
   scene.background=new T.Color()
   scene.fog=new T.FogExp2(0,0)
   let last,lamps
   return (s,hour,cam)=>{
+    if(loaded!==course)rebuild()
     for(const c of chunks)c.group.visible=c.start>s-80 && c.start<s+142
     if(hour!==last){
       last=hour
@@ -268,7 +358,7 @@ export function hill(scene){
       sun.intensity=mix(a[7],b[7],f)
       lamps=mix(a[8],b[8],f)
       scene.fog.density=mix(.015,.024,lamps)
-      mountains.forEach((m,j)=>m.color.set(daylight[j]).lerp(new T.Color(moonlight[j]),lamps).lerp(scene.fog.color,.28))
+      mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).lerp(new T.Color(moonlight[j]),lamps).lerp(scene.fog.color,.28))
       const phase=(hour-6)*Math.PI/12
       offset.set(24*Math.cos(phase-1.25),19+16*Math.max(0,Math.sin(phase)),-14).setLength(120)
       right.set(0,1,0).cross(offset).normalize()

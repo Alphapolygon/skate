@@ -1,4 +1,5 @@
-import {ride,step,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
+import {tracks,unlockedThrough} from './tracks.js'
+import {course,selectTrack,ride,step,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
 import {record,sample,mounts} from './replay.js'
 import {view} from './view.js'
 import {RoadSound} from './audio.js'
@@ -25,11 +26,15 @@ const format=t=>{
   const cs=Math.round(t*100)
   return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
 }
+const boards=tracks.map(t=>rankTimes([read(t.key)].flat()))
+const legacyFinish=[2,3,4].some(v=>rankTimes([read('mill-road.v'+v+'.times')].flat()).length>0)
+const unlocked=()=>unlockedThrough(boards,legacyFinish)
+const preferred=read('track')
+if(Number.isInteger(preferred) && preferred>=0 && preferred<=unlocked())selectTrack(preferred)
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
-const timesKey='mill-road.v5.times'
 let frames=[],playhead=0,playingCrash,playingMiss,verges
 let closeAction=null,bind=null
-let scores=rankTimes([read(timesKey)].flat())
+let scores=boards[course.index]
 let hour=0
 function syncTime(){
   const local=new Date()
@@ -75,7 +80,10 @@ function transition(next){
   show('replay',mode==='replay')
   show('options',mode!=='replay')
   show('screen',false)
-  $('course').innerHTML=menu?courseTitle:'<em>'+opts.rider+'</em>'+(scores.length?'  BEST '+format(scores[0].time):'  TIME TRIAL')
+  show('tracks',menu)
+  show('course',!menu)
+  text('trackName',course.name)
+  $('course').innerHTML='<em>'+opts.rider+'</em>'+(scores.length?'  BEST '+format(scores[0].time):'  TIME TRIAL')
   document.activeElement?.blur()
   closeAction=null
   resetInput()
@@ -83,7 +91,29 @@ function transition(next){
   last=performance.now()
   if(!running)sound.update(null)
 }
-const courseTitle=$('course').innerHTML
+function chooseTrack(i){
+  if(!Number.isInteger(i) || i<0 || i>unlocked())return
+  selectTrack(i)
+  scores=boards[i]
+  save('track',i)
+  gateIcons.forEach((g,j)=>g.style.left=gates[j].s/length*100+'%')
+  home()
+}
+function trackList(){
+  if(mode!=='menu' && mode!=='finish')return
+  const rows=tracks.map((t,i)=>{
+    const locked=i>unlocked(),active=t===course
+    const status=locked?'Finish '+tracks[i-1].name:boards[i].length?'Best '+format(boards[i][0].time):'No time yet'
+    const lock='<svg width="19" height="22" viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="10" width="16" height="12" rx="2"/><path d="M5 10V7a5 5 0 0 1 10 0v3M10 15v4"/></svg>'
+    return '<button class="track" data-track="'+i+'" aria-pressed="'+active+'" '+(locked?'disabled':'')+'>'+
+      '<span>0'+(i+1)+'</span><div><strong>'+t.name+'</strong><small>'+(t.length/1000).toFixed(2)+' km · '+t.bends+' bends</small></div>'+
+      '<div class="state">'+(locked?lock:active?'Selected':'›')+'<small>'+status+'</small></div></button>'
+  })
+  dialog('Choose <em>track</em>',rows.join(''),[],back)
+  const buttons=$('panel').querySelectorAll('[data-track]')
+  buttons.forEach((button,i)=>button.onclick=()=>chooseTrack(i))
+  buttons[course.index].focus({preventScroll:true})
+}
 function home(){
   frames=[]
   r=ride()
@@ -128,7 +158,7 @@ function back(){
 }
 function help(){
   dialog('How to play',
-    '<p>Beat the fastest local time on The Mill Road. Both riders handle the same. Pick a line through 19 bends and watch your split times at the three gates.</p>'+
+    '<p>Finish each track to unlock the next. Both riders handle the same. Each track has three split gates and its own local top ten.</p>'+
     '<p>Dodge SUVs. For a lifted truck, line up between the wheels and hold tuck until clear, or go wide. Brake before tight turns. A crash costs time.</p>'+
     [['Lean',key('left')+' / '+key('right'),'Left stick'],['Tuck · speed up',key('tuck'),'RT'],
       ['Drag · brake',key('drag'),'LT'],['Wave',key('wave'),'A'],['Restart run',key('retry'),'Y'],
@@ -159,13 +189,13 @@ function settings(){
 }
 function pause(){
   transition('pause')
-  dialog('Paused','<p>'+Math.round(r.p.s)+' m of 1,720 m  ·  '+format(r.time)+'</p>',
+  dialog('Paused','<p>'+Math.round(r.p.s)+' m of '+length.toLocaleString('en-US')+' m  ·  '+format(r.time)+'</p>',
     [['Resume',go,'primary'],['Restart run',start],['How to play',help],['Settings',settings],['Title screen',home]],go)
 }
 function leaderboard(){
   const rows=scores.map((entry,i)=>'<div class="row">'+(i+1)+'　'+entry.rider+
     '<small>'+new Date(entry.date).toLocaleDateString()+'</small><span>'+format(entry.time)+'</span></div>')
-  dialog('Local times',rows.join('')||'<p>Finish your first run to set a time. The ten fastest runs are saved in this browser.</p>',
+  dialog('Local times','<p>'+course.name+' · Top 10</p>'+(rows.join('')||'<p>Finish a run to set your first time on this track.</p>'),
     [['Back',back,'primary']],back)
 }
 function delta(a,b){
@@ -178,7 +208,10 @@ function finish(){
   r.previous=scores[0]
   scores=rankTimes([...scores,entry])
   r.rank=scores.indexOf(entry)+1
-  r.stored=save(timesKey,scores)
+  const before=unlocked()
+  boards[course.index]=scores
+  r.stored=save(course.key,scores)
+  r.unlocked=unlocked()>before?tracks[before+1]:null
   replay()
 }
 function replay(){
@@ -208,7 +241,7 @@ function results(){
   const best=r.previous
   const won=!best || r.time<best.time
   const heading=won?'New <em>best</em>':'Run complete'
-  const summary='<div class="result">'+format(r.time)+'</div><p>'+opts.rider+' · '+
+  const summary='<div class="result">'+format(r.time)+'</div><p>'+course.name+' · '+opts.rider+' · '+
     (r.rank?'#'+r.rank+' locally':'Outside the top 10')+(best?' · '+delta(r.time,best.time)+' vs best':'')+'</p>'+
     '<div class="row">Top speed<span>'+Math.round(r.peak*3.6)+' km/h</span></div>'+
     r.splits.map((split,i)=>'<div class="row">'+gates[i].name+
@@ -216,8 +249,12 @@ function results(){
     '<div class="row">Truck slides<span>'+r.passes+' / 4</span></div>'+
     '<div class="row">Near misses<span>'+r.misses+'</span></div>'+
     (r.falls?'<p>'+r.falls+' wipeout'+(r.falls===1?'':'s')+' · recovery included in your time</p>':'')+
+    (r.unlocked?'<p><em>Unlocked · '+r.unlocked.name+'</em></p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
-  dialog(heading,summary,[['Run again',start,'primary'],['Watch replay',replay],['Local times',leaderboard],['Change rider',home]])
+  const actions=[['Run again',start,'primary'],['Watch replay',replay],['Local times',leaderboard],['Choose track',trackList],['Change rider',home]]
+  if(r.unlocked)actions[0][2]='secondary'
+  if(r.unlocked)actions.unshift(['Next · '+r.unlocked.name,()=>{chooseTrack(r.unlocked.index);start()},'primary'])
+  dialog(heading,'<div class="recap">'+summary+'</div>',actions)
 }
 function press(k){
   if(mode!=='ride'||held.has(k))return
@@ -252,6 +289,7 @@ window.addEventListener('keydown',e=>{
     settings();return
   }
   if(e.code==='Escape' && !e.repeat){escape();return}
+  if(mode==='menu' && $('screen').hidden && e.code==='KeyT'){trackList();return}
   if(mode==='menu' && $('screen').hidden && ['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
     if(!e.repeat)selectRider()
     return
@@ -282,12 +320,13 @@ function poll(){
       if(k==='pause'||k==='back')escape()
       else if(mode==='ride')press(k)
       else if(mode==='replay'){if(k==='wave')results()}
+      else if(mode==='menu' && $('screen').hidden && k==='camera')trackList()
       else if(mode==='menu' && $('screen').hidden && (k==='prev'||k==='next'))selectRider()
       else if(k==='wave'){
         if(!$('screen').hidden)($('panel').querySelector(':focus')||$('panel').querySelector('button'))?.click()
         else start()
       }else if((k==='up'||k==='down')&&!$('screen').hidden){
-        const all=[...$('panel').querySelectorAll('button,input')]
+        const all=[...$('panel').querySelectorAll('button:not(:disabled),input')]
         all[(all.indexOf(document.activeElement)+(k==='up'?-1:1)+all.length)%all.length]?.focus()
       }
     }else if(!down && gamepad[k])release(k)
@@ -338,6 +377,7 @@ $('audio').onclick=()=>{
 }
 $('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 if(!document.fullscreenEnabled)show('fullscreen',false)
+$('tracks').onclick=trackList
 $('start').onclick=()=>start()
 $('help').onclick=help
 $('pause').onclick=pause

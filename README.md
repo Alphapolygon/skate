@@ -1,6 +1,6 @@
 # Keep Rolling
 
-Race down the 1.72 km Mill Road as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp.
+Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp.
 
 ## Play
 
@@ -8,6 +8,7 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
+| Choose track from the title screen | T | X |
 | Lean | A / D or ← / → | Left stick |
 | Tuck | W or ↑ | RT |
 | Drag | S or ↓ | LT |
@@ -17,7 +18,18 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Pause | Esc | Start |
 | Skip replay | Esc | A or B |
 
-The course drops 407 m through 19 bends, including a 131° left at the Elbow and two linked switchbacks. Tuck on the opening descent for speeds above 120 km/h. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
+## Tracks
+
+Open **Tracks** on the title screen. Finishing a course for the first time unlocks the next one, even if you crash. Your time is saved before the replay starts. The results screen lets you start a newly unlocked course immediately. Existing Mill Road times count for the first unlock.
+
+| Track | Distance | Drop | Bends | Main challenge |
+|---|---:|---:|---:|---|
+| The Mill Road | 1.72 km | 407 m | 19 | The 131° left at the Elbow |
+| Copper Ridge | 1.65 km | 408 m | 22 | Short braking zones between rock cuts |
+| Frostline Pass | 1.74 km | 447 m | 22 | Linked switchbacks up to 149° |
+| Black Hollow | 1.76 km | 461 m | 25 | Rapid direction changes and a 155° hairpin |
+
+Tuck on straights for top speed. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
 Each run shuffles the order, positions, speeds and directions of 18 moving vehicles. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
 
@@ -25,13 +37,14 @@ Brush the verge and you'll scrub speed. Leave the road at speed or with a hard s
 
 The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls for tuck and drag.
 
-Fern Gate, The Elbow and Last Post give cumulative split times compared with your fastest run. The ten fastest finishes are stored in this browser, separate from records from older layouts. Randomized traffic runs have their own leaderboard. Only completed runs count.
+Every track has three cumulative splits and a separate local top ten. The comparison uses the best time for your selected track. Records and unlocks stay in this browser and are lost if site data is cleared. When storage is unavailable they last only until reload.
 
 Each finish starts an automatic replay with roadside, tracking and chase cameras. Choose **Skip to results** to see your peak speed, splits and rank. Select **Watch replay** for another viewing. The recording stays in memory until you start a new run, return to the title screen or close the tab. Reduced motion uses a steady chase camera in replay.
 
 ## Project
 
-- `src/ride.js` defines the route, fixed 120 Hz simulation, split timing and local rankings.
+- `src/tracks.js` defines headings, grades, gates and progression. `src/ride.js` builds the active route and runs the fixed 120 Hz simulation, split timing and local rankings.
+- `src/woods.js` draws foliage textures at startup for the instanced trees and grass.
 - `src/hill.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
 - `src/motion.js` draws dust and debris. `src/lens.js` applies a WebGL camera effect to the game world.
