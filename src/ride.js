@@ -1,14 +1,16 @@
 import {traffic,moveTraffic,contact,position} from './traffic.js'
 
 import {length,gates,grade,bend,clamp,mix} from './road.js'
+import {meter,discharge,earn,wipeout} from './rush.js'
 export * from './road.js'
 
 export const dt=1/120
 export const crashSeconds=2.35
 
-export function ride(random=Math.random) {
+export function ride(random=Math.random,rush=false) {
   const p={s:0,x:0,v:8,lean:0,tuck:0,drag:0,wave:0}
-  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0,
+  if(rush)p.boost=0
+  return {p,rush:rush?meter():null,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0,
     fleet:traffic(random,length),starts:[],under:null,passes:0,close:null,miss:null,misses:0}
 }
 
@@ -52,7 +54,9 @@ export function step(r,input) {
   // A committed slide sheds speed. Entering a switchback at full tuck
   // overcomes even maximum steering until the rider gets back under control.
   p.v+=dt*((goal-p.v)*(drag?1.62:.69)-scrub*16-Math.abs(p.lean)*1.48)
-  p.v=clamp(p.v,7,34.4)
+  const firing=r.rush && discharge(r,input,dt)
+  if(firing)p.v+=dt*(18+Math.max(0,34-p.v)*.7)
+  p.v=clamp(p.v,7,r.rush?41.5:34.4)
   r.peak=Math.max(r.peak,p.v)
   const steer=p.lean*(5.65-p.tuck*.95+p.drag*.58)
   const drift=curve*p.v*p.v*.275
@@ -69,11 +73,13 @@ export function step(r,input) {
       origin:p.x}
     r.under=r.close=null
     r.falls++
+    wipeout(r)
     p.v=0
     return 'crash'
   }
   if(Math.abs(p.x)>3.36){
     p.s=prev
+    wipeout(r)
     if(p.v>13 || Math.abs(r.dx)>3.15){
       r.close=null
       r.crash={age:0,start:r.time,v:p.v,side:Math.sign(p.x),lateral:Math.abs(r.dx)}
@@ -84,6 +90,7 @@ export function step(r,input) {
     recover(r)
     return 'off'
   }
+  if(r.rush)earn(r,curve,collision==='clear',dt)
   r.off=scrub
   const gate=gates[r.splits.length]
   if(gate && p.s>=gate.s){

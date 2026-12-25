@@ -119,6 +119,8 @@ export function view(canvas){
       cam.fov+=Math.abs(rush)*7
       roll+=rush*.028*Math.cos(age*26)
     }
+    const boost=opts.calm||fall||menu?0:p.boost||0
+    if(mode!=='replay')cam.fov+=boost*6
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
@@ -128,6 +130,6 @@ export function view(canvas){
     animate(p,time,r.off,!fall && !opts.calm && mode==='ride')
     scatter(s,opts.calm || impact?.vehicle!=null?null:impact)
     tracks(player.contacts,r.time,cam,!menu && !opts.calm)
-    capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush)
+    capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost)
   }
 }

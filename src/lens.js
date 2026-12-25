@@ -42,7 +42,7 @@ export function lens(renderer){
     beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},daylight:{value:0},
     viewToWorld:{value:new T.Matrix3()},airTint:{value:new T.Color()},sunTint:{value:new T.Color()},
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
-    bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
+    bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
     gain:{value:null},adapt:{value:1},seed:{value:0},night:{value:0}}
   const shader=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,
     vertexShader:`
@@ -103,7 +103,7 @@ export function lens(renderer){
         }
         return result;
       }
-      uniform float speed, adapt, seed, night, rush;
+      uniform float speed, adapt, seed, night, rush, boost;
       uniform mat3 viewToWorld;
       uniform vec3 airTint,sunTint,sunDir;
       uniform float density,farClip;
@@ -139,8 +139,8 @@ export function lens(renderer){
         // A short air wake travels down the side that cleared the vehicle.
         float flank=smoothstep(.04,1.,d.x*sign(rush));
         float wake=flank*abs(rush);
-        vec2 streak=d*edge*(speed*.009+wake*.082);
-        vec2 shift=d*edge*(.85+wake*7.)/resolution;
+        vec2 streak=d*edge*(speed*.009+wake*.082+boost*.066);
+        vec2 shift=d*edge*(.85+wake*7.+boost*3.)/resolution;
         vec4 sample0=texture2D(frame,uv);
         vec3 col=sample0.rgb*.44;
         col+=texture2D(frame,uv-streak*.42).rgb*.23;
@@ -160,10 +160,11 @@ export function lens(renderer){
         float exposure=mix(1.34+adapt*(level-.5)*.81,1.08,night);
         col*=exposure*(1.-edge*edge*.39);
         col*=mix(vec3(1.),vec3(.99,1.04,1.12),smoothstep(.15,.83,col.g));
-        if(wake>0.){
+        if(wake+boost>0.){
           float line=atan(d.y,abs(d.x))*46.;
           float threads=pow(max(0.,sin(line)*cos(line*.37)),6.);
-          col+=wake*vec3(.69,.88,1.)*(.105+.60*threads)*smoothstep(.15,.95,edge);
+          col+=boost*vec3(.75,1.,.51)*(.05+.35*threads)*smoothstep(.3,1.,edge);
+            col+=wake*vec3(.69,.88,1.)*(.105+.60*threads)*smoothstep(.15,.95,edge);
         }
         // Soft shoulder retains colour in sunlit paint and pale fabric.
         vec3 highlight=max(vec3(0.),col-.66);
@@ -181,12 +182,13 @@ export function lens(renderer){
   })
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),shader)
   screen.add(quad)
-  return (scene,cam,t,speed,night,still,rush)=>{
+  return (scene,cam,t,speed,night,still,rush,boost)=>{
     renderer.getDrawingBufferSize(size)
     film.setSize(size.x,size.y)
     const p=cam.projectionMatrix.elements
     uniforms.perspective.value.set(p[0],p[5],p[10],p[14])
     uniforms.rush.value=rush
+    uniforms.boost.value=boost
     uniforms.speed.value=speed
     uniforms.seed.value=still?0:(Math.floor(t*30)*.618)%1
     uniforms.night.value=night

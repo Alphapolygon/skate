@@ -181,3 +181,38 @@ footer{gap:24px}
  .track{gap:6px}
  .track strong{font-size:16px}
 }
+#modes{display:flex;align-items:stretch;width:max-content;margin:min(6vh,5vw) 0 0 -.5vw;transform:skewX(-10deg);padding:4px;background:#081c20ed;border-radius:5px;gap:4px}
+#modes button{display:flex;align-items:center;justify-content:center;gap:.45em;padding:.57em 1.15em;font:clamp(16px,min(1.6vw,2.7vh),28px) Cond;text-transform:uppercase;letter-spacing:.065em;border-radius:3px}
+#modes svg{width:1.18em;height:1.18em}
+#modes button:hover{background:#ffffff18}
+#modes button[aria-pressed=true]{color:var(--ink);background:#fffdec}
+#modes #rush[aria-pressed=true]{background:var(--accent)}
+.launch{margin-top:2.5vh}
+.launch .plain{text-shadow:0 2px 6px #091c20}
+@media(min-aspect-ratio:82/100){
+ #menu{top:49.5%}
+ h1{font-size:min(12.2vw,18.3vh)}
+}
+@media(max-height:520px){
+ #modes{padding:2px;margin-top:3.8vh}
+ #modes button{font-size:14px;padding:.4em .9em}
+ #tracks{padding-block:3px}
+ h1{font-size:min(12vw,16vh)}
+}
+@media(max-aspect-ratio:82/100) and (min-height:521px){
+ #menu{top:16.5%}
+ #modes{margin-top:4.5vh}
+ #modes button{font-size:4vw}
+}
+#charge{display:flex;align-items:center;gap:8px;position:absolute;bottom:5vh;left:50%;transform:translateX(-50%) skewX(-11deg);color:var(--accent);font:22px Cond}
+#charge::before{content:'';background:currentColor;clip-path:polygon(47% 0,95% 0,56% 41%,100% 41%,10% 100%,36% 57%,0 57%);width:19px;height:24px}
+#energy{position:relative;width:clamp(112px,16vw,300px);height:14px;background:#06151abf;border:2px solid #0b1c21;box-shadow:0 0 0 1px #fff5}
+#energy div{width:100%;height:100%;transform-origin:left;background:currentColor}
+#energy::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 32%,#0b1c21 32% 34.4%,transparent 34.4% 65.5%,#0b1c21 65.5% 68%,transparent 68%)}
+#charge.hot{color:#fffde9;filter:drop-shadow(0 0 5px #dbff3f)}
+#charge.carving{color:#69fcff}
+#chain{position:absolute;left:calc(100% + 10px);font-weight:normal}
+#touch [data-key=boost]{margin-left:auto;color:var(--accent)}
+@media(pointer:coarse){#charge{bottom:calc(4% + 66px)}}
+@media(max-width:600px){#charge{bottom:10vh}#energy{width:90px}}
+@media(max-width:600px) and (pointer:coarse){#charge{bottom:calc(4% + 108px)}}

@@ -9,6 +9,8 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Choose track from the title screen | T | X |
+| Switch Time trial / Rush | Q | RB |
+| Rush boost | Left Shift | RB |
 | Lean | A / D or ← / → | Left stick |
 | Tuck | W or ↑ | RT |
 | Drag | S or ↓ | LT |
@@ -17,6 +19,10 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Restart run | R | Y |
 | Pause | Esc | Start |
 | Skip replay | Esc | A or B |
+
+## Rush
+
+Choose **Rush** to bank speed for the next straight. Tap boost to spend one of three cells and reach up to 149 km/h. A clean close pass earns a cell, a slide under a truck earns one and a half, and chaining passes within five seconds adds a bonus. Dragging into a tight corner at speed also builds charge. Braking cuts a burst and crashing empties the meter. Both modes unlock tracks and keep separate times.
 
 ## Tracks
 

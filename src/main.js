@@ -10,7 +10,7 @@ const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const read=k=>{try{return JSON.parse(localStorage.getItem('rolling.'+k))}catch{return null}}
 const save=(k,v)=>{try{localStorage.setItem('rolling.'+k,JSON.stringify(v));return true}catch{return false}}
 const sound=new RoadSound()
-const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',retry:'KeyR',camera:'KeyC'}
+const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',boost:'ShiftLeft',retry:'KeyR',camera:'KeyC'}
 const cameras=['Helmet','Low chase','High chase']
 const opts={calm:matchMedia('(prefers-reduced-motion: reduce)').matches,rider:riders[0],
   toggle:false,mute:false,...read('options')}
@@ -21,14 +21,19 @@ function cycleCamera(){
   opts.camera=cameras[(cameras.indexOf(opts.camera)+1)%cameras.length]
   save('options',opts)
 }
-const key=name=>opts.keys[name].replace(/^Key|^Digit/,'')
+const key=name=>opts.keys[name].replace(/^Key|^Digit/,'').replace('ShiftLeft','Left Shift')
 const format=t=>{
   const cs=Math.round(t*100)
   return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
 }
-const boards=tracks.map(t=>rankTimes([read(t.key)].flat()))
+const raceKey=(t,rush)=>t.key+(rush?'.rush':'')
+const loadTimes=rush=>tracks.map(t=>rankTimes([read(raceKey(t,rush))].flat()))
+const trials=loadTimes(false),rushes=loadTimes(true)
+let rush=read('rush')===true
+let boards=rush?rushes:trials
+const discipline=()=>rush?'Rush':'Time trial'
 const legacyFinish=[2,3,4].some(v=>rankTimes([read('mill-road.v'+v+'.times')].flat()).length>0)
-const unlocked=()=>unlockedThrough(boards,legacyFinish)
+const unlocked=()=>unlockedThrough(trials.map((list,i)=>list.length?list:rushes[i]),legacyFinish)
 const preferred=read('track')
 if(Number.isInteger(preferred) && preferred>=0 && preferred<=unlocked())selectTrack(preferred)
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
@@ -48,13 +53,22 @@ function selectRider(){
   save('options',opts)
   preview()
 }
+function chooseMode(value){
+  rush=value
+  boards=rush?rushes:trials
+  scores=boards[course.index]
+  save('rush',rush)
+  preview()
+}
 function preview(){
+  $('trial').setAttribute('aria-pressed',!rush)
+  $('rush').setAttribute('aria-pressed',rush)
   $('rider').classList.toggle('kit',opts.rider==='Kit')
   $('rider').querySelector('b').textContent=opts.rider
   $('scores').querySelector('span').textContent=scores.length?'Best  '+format(scores[0].time):'Local times'
 }
 const held=new Set(),latched={tuck:false,drag:false}
-let gamepad={},analog=0
+let gamepad={},analog=0,boostTap=false
 const gateIcons=[...$('progress').querySelectorAll('i')]
 gateIcons.forEach((g,i)=>g.style.left=gates[i].s/length*100+'%')
 await document.fonts.ready
@@ -70,6 +84,7 @@ function notify(msg,duration=2){
 }
 function resetInput(){
   held.clear()
+  boostTap=false
   latched.tuck=latched.drag=false
 }
 function transition(next){
@@ -77,13 +92,16 @@ function transition(next){
   const menu=mode==='menu',running=mode==='ride'
   show('menu',menu);show('footer',menu);show('shade',menu);show('hud',running)
   show('pause',running)
+  show('charge',running && rush)
+  document.querySelector('[data-key="boost"]').hidden=!rush
+  document.querySelector('[data-key="wave"]').hidden=rush
   show('replay',mode==='replay')
   show('options',mode!=='replay')
   show('screen',false)
   show('tracks',menu)
   show('course',!menu)
   text('trackName',course.name)
-  $('course').innerHTML='<em>'+opts.rider+'</em>'+(scores.length?'  BEST '+format(scores[0].time):'  TIME TRIAL')
+  $('course').innerHTML='<em>'+opts.rider+'</em>'+(rush?' RUSH':'')+(scores.length?'  BEST '+format(scores[0].time):rush?'':'  TIME TRIAL')
   document.activeElement?.blur()
   closeAction=null
   resetInput()
@@ -125,7 +143,7 @@ function go(){
   transition('ride')
 }
 function start(){
-  r=ride()
+  r=ride(Math.random,rush)
   frames=[]
   record(frames,r,hour)
   notice=''
@@ -160,8 +178,9 @@ function help(){
   dialog('How to play',
     '<p>Finish each track to unlock the next. Both riders handle the same. Each track has three split gates and its own local top ten.</p>'+
     '<p>Dodge SUVs. For a lifted truck, line up between the wheels and hold tuck until clear, or go wide. Brake before tight turns. A crash costs time.</p>'+
+    '<p><em>Rush</em> · Tap '+key('boost')+' or RB to spend a cell. Skim a car, slide under a truck or drag through a tight corner to charge. Chain passes within 5 seconds for extra charge. Braking cuts a burst. Crashing empties the meter.</p>'+
     [['Lean',key('left')+' / '+key('right'),'Left stick'],['Tuck · speed up',key('tuck'),'RT'],
-      ['Drag · brake',key('drag'),'LT'],['Wave',key('wave'),'A'],['Restart run',key('retry'),'Y'],
+      ['Drag · brake',key('drag'),'LT'],['Wave',key('wave'),'A'],['Rush · boost',key('boost'),'RB'],['Restart run',key('retry'),'Y'],
       ['Camera',key('camera'),'X'],['Pause','Esc','Start']].map(([a,b,c])=>'<div class="row">'+a+'<span>'+c+'</span><kbd>'+b+'</kbd></div>').join(''),
     [[mode==='menu'?'Start run':'Back',mode==='menu'?()=>start():back,'primary']],back)
 }
@@ -195,7 +214,7 @@ function pause(){
 function leaderboard(){
   const rows=scores.map((entry,i)=>'<div class="row">'+(i+1)+'　'+entry.rider+
     '<small>'+new Date(entry.date).toLocaleDateString()+'</small><span>'+format(entry.time)+'</span></div>')
-  dialog('Local times','<p>'+course.name+' · Top 10</p>'+(rows.join('')||'<p>Finish a run to set your first time on this track.</p>'),
+  dialog('Local times','<p>'+course.name+' · '+discipline()+' · Top 10</p>'+(rows.join('')||'<p>Finish a run to set your first time on this track.</p>'),
     [['Back',back,'primary']],back)
 }
 function delta(a,b){
@@ -210,7 +229,7 @@ function finish(){
   r.rank=scores.indexOf(entry)+1
   const before=unlocked()
   boards[course.index]=scores
-  r.stored=save(course.key,scores)
+  r.stored=save(raceKey(course,rush),scores)
   r.unlocked=unlocked()>before?tracks[before+1]:null
   replay()
 }
@@ -241,13 +260,14 @@ function results(){
   const best=r.previous
   const won=!best || r.time<best.time
   const heading=won?'New <em>best</em>':'Run complete'
-  const summary='<div class="result">'+format(r.time)+'</div><p>'+course.name+' · '+opts.rider+' · '+
+  const summary='<div class="result">'+format(r.time)+'</div><p>'+discipline()+' · '+course.name+' · '+opts.rider+' · '+
     (r.rank?'#'+r.rank+' locally':'Outside the top 10')+(best?' · '+delta(r.time,best.time)+' vs best':'')+'</p>'+
     '<div class="row">Top speed<span>'+Math.round(r.peak*3.6)+' km/h</span></div>'+
     r.splits.map((split,i)=>'<div class="row">'+gates[i].name+
     '<span>'+format(split)+'</span>'+(best?'<small>'+delta(split,best.splits[i])+'</small>':'')+'</div>').join('')+
     '<div class="row">Truck slides<span>'+r.passes+' / 4</span></div>'+
     '<div class="row">Near misses<span>'+r.misses+'</span></div>'+
+    (r.rush?'<div class="row">Boosts · Best chain<span>'+r.rush.used+' · ×'+r.rush.longest+'</span></div>':'')+
     (r.falls?'<p>'+r.falls+' wipeout'+(r.falls===1?'':'s')+' · recovery included in your time</p>':'')+
     (r.unlocked?'<p><em>Unlocked · '+r.unlocked.name+'</em></p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
@@ -259,6 +279,7 @@ function results(){
 function press(k){
   if(mode!=='ride'||held.has(k))return
   held.add(k)
+  if(k==='boost')boostTap=true
   if(k==='camera')cycleCamera()
   if(k==='wave')r.waveEnd=r.time+1
   if(k==='retry')start()
@@ -289,6 +310,7 @@ window.addEventListener('keydown',e=>{
     settings();return
   }
   if(e.code==='Escape' && !e.repeat){escape();return}
+  if(mode==='menu' && $('screen').hidden && e.code==='KeyQ' && !e.repeat){chooseMode(!rush);return}
   if(mode==='menu' && $('screen').hidden && e.code==='KeyT'){trackList();return}
   if(mode==='menu' && $('screen').hidden && ['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
     if(!e.repeat)selectRider()
@@ -314,12 +336,13 @@ function poll(){
   const value=i=>pad?.buttons[i]?.value||0
   const axis=pad?.axes[0]||0
   analog=Math.sign(axis)*clamp((Math.abs(axis)-.13)/.87,0,1)
-  for(const [k,i] of Object.entries({wave:0,camera:2,retry:3,drag:6,tuck:7,pause:9,back:1,up:12,down:13,prev:14,next:15})){
+  for(const [k,i] of Object.entries({wave:0,boost:5,camera:2,retry:3,drag:6,tuck:7,pause:9,back:1,up:12,down:13,prev:14,next:15})){
     const down=value(i)>.2
     if(down && !gamepad[k]){
       if(k==='pause'||k==='back')escape()
       else if(mode==='ride')press(k)
       else if(mode==='replay'){if(k==='wave')results()}
+      else if(mode==='menu' && $('screen').hidden && k==='boost')chooseMode(!rush)
       else if(mode==='menu' && $('screen').hidden && k==='camera')trackList()
       else if(mode==='menu' && $('screen').hidden && (k==='prev'||k==='next'))selectRider()
       else if(k==='wave'){
@@ -340,17 +363,26 @@ function hud(){
   text('clock',format(r.time))
   show('speed',!r.crash)
   $('speed').firstElementChild.textContent=Math.round(p.v*3.6)
+  if(r.rush){
+    const m=r.rush
+    $('energy').firstElementChild.style.transform='scaleX('+m.cells/3+')'
+    $('charge').classList.toggle('hot',m.remaining>0)
+    $('charge').classList.toggle('carving',m.slide)
+    text('chain',m.chain>1?'×'+m.chain:'')
+  }
   const impact=r.crash
   const result=impact?(impact.vehicle!=null?'Collision':'Wipeout')+'  /  '+Math.round(impact.v*3.6)+' km/h':''
   text('cue',result || (r.time<expiry?notice:''))
 }
 function simulate(elapsed){
   const active=k=>opts.toggle?latched[k]:held.has(k)
-  const input={steer:+held.has('right')-held.has('left')||analog,tuck:+active('tuck'),drag:+active('drag')}
+  const input={boost:boostTap||held.has('boost'),steer:+held.has('right')-held.has('left')||analog,tuck:+active('tuck'),drag:+active('drag')}
   acc+=elapsed
   while(acc>=dt && mode==='ride'){
     acc-=dt
     const event=step(r,input)
+    boostTap=false
+    input.boost=held.has('boost')
     record(frames,r,hour,event)
     if(r.miss?.time===r.time && !opts.mute)sound.pass(r.miss)
     if(event==='crash'){
@@ -377,6 +409,8 @@ $('audio').onclick=()=>{
 }
 $('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 if(!document.fullscreenEnabled)show('fullscreen',false)
+$('trial').onclick=()=>chooseMode(false)
+$('rush').onclick=()=>chooseMode(true)
 $('tracks').onclick=trackList
 $('start').onclick=()=>start()
 $('help').onclick=help

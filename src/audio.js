@@ -21,10 +21,10 @@ export class RoadSound {
   update(p){
     if(!this.ctx)return
     const t=this.ctx.currentTime
-    this.wind.gain.setTargetAtTime(p?p.v*.011:0,t,.09)
+    this.wind.gain.setTargetAtTime(p?p.v*.011+(p.boost||0)*.06:0,t,.09)
     this.wheels.gain.setTargetAtTime(p?.v*.003+.28*(p?.drag||0)+.33*(p?.off||0)||0,t,.06)
     if(p){
-      this.wind.freq.setTargetAtTime(110+p.v*16,t,.09)
+      this.wind.freq.setTargetAtTime(110+p.v*16+(p.boost||0)*990,t,.09)
       this.wheels.freq.setTargetAtTime(340+p.v*29+Math.abs(p.lean)*360,t,.055)
     }
   }
