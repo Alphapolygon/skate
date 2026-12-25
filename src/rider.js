@@ -2,15 +2,18 @@ import * as T from '../vendor/three.module.min.js'
 import {helmet} from './helmet.js'
 import {point,bend,bankAngle} from './ride.js'
 
+import {fabric,limb,jacket,sneaker} from './apparel.js'
+
+const denim=fabric(0x507298,true)
 const cube=new T.BoxGeometry()
 const globe=new T.SphereGeometry(1,32,20)
 const tube=new T.CylinderGeometry(1,1,1,16)
 const v=(...p)=>new T.Vector3(...p)
-const black=0x16202a, white=0xfff5dc, sole=0x382a2a
+const black=0x16202a, white=0xfff5dc
 const materials=new Map()
 function mesh(parent,geo,col,x,y,z,w=1,h=1,d=1){
-  if(!materials.has(col)) materials.set(col,new T.MeshStandardMaterial({color:col,roughness:.65}))
-  const m=new T.Mesh(geo,materials.get(col))
+  if(!col.isMaterial && !materials.has(col)) materials.set(col,new T.MeshStandardMaterial({color:col,roughness:.65}))
+  const m=new T.Mesh(geo,col.isMaterial?col:materials.get(col))
   m.position.set(x,y,z);m.scale.set(w,h,d)
   m.castShadow=true;m.receiveShadow=true
   parent.add(m)
@@ -29,7 +32,7 @@ function joint(a,b,pole,upper,lower){
   return a.clone().addScaledVector(axis,along).addScaledVector(pole,height)
 }
 function segment(parent,col,r,end=r){
-  const part=mesh(parent,new T.CylinderGeometry(end,r,1,16),col,0,0,0)
+  const part=mesh(parent,col.isMaterial?limb(r,end):new T.CylinderGeometry(end,r,1,16),col,0,0,0)
   const up=v(0,1,0),dir=v()
   return (a,b,from=0,to=1)=>{
     dir.subVectors(b,a)
@@ -63,18 +66,20 @@ function plant(p,side){
   return T.MathUtils.smoothstep(Math.max(p.lean*side,p.drag),.035,.32)
 }
 function arm(parent,side,coat){
-  const upper=segment(parent,coat,.106,.08)
-  const shoulder=ball(parent,coat,0,0,0,.115,.118,.125)
-  const elbow=ball(parent,coat,0,0,0,.081,.084,.085)
-  const lower=segment(parent,coat,.08,.063)
-  const bands=[segment(parent,white,.079,.077),segment(parent,white,.074),segment(parent,black,.069)]
+  const upper=segment(parent,coat,.089,.073)
+  const shoulder=ball(parent,coat,0,0,0,.095,.101,.112)
+  const elbow=ball(parent,coat,0,0,0,.077,.078,.079)
+  const lower=segment(parent,coat,.073,.052)
+  const bands=[segment(parent,white,.083,.08),segment(parent,white,.079),segment(parent,black,.064)]
   const hand=new T.Group()
   parent.add(hand)
   ball(hand,black,0,0,-.045,.066,.05,.083)
-  ball(hand,white,side*.022,.022,-.044,.053,.036,.055)
+  ball(hand,white,side*.011,.022,-.044,.05,.034,.052)
   ball(hand,black,-side*.055,.006,-.07,.03,.03,.05)
   for(let i=0;i<4;i++){
     const finger=ball(hand,black,(i-1.5)*.029,0,-.116,.016,.024,.044)
+    const knuckle=ball(hand,0x41494e,(i-1.5)*.026,.041,-.076,.012,.011,.019)
+    knuckle.rotation.x=.33
     if(i<2)finger.name='wave'
   }
   return (p,torso,fall)=>{
@@ -120,23 +125,17 @@ function arm(parent,side,coat){
 }
 
 function leg(parent,side){
-  const jeans=0x304462
+  const jeans=denim
   const hip=v(side*.125,.22,-.162)
-  const thigh=segment(parent,jeans,.112,.091)
-  const knee=ball(parent,jeans,0,0,0,.094,.093,.1)
-  const calf=segment(parent,jeans,.091,.065)
-  const cuff=segment(parent,0x546c84,.078,.073)
+  const thigh=segment(parent,jeans,.099,.082)
+  const knee=ball(parent,jeans,0,0,0,.087,.087,.089)
+  const calf=segment(parent,jeans,.082,.057)
+  const cuff=segment(parent,0x6888a2,.076,.067)
   const shoe=new T.Group()
   parent.add(shoe)
   // Heel is the pivot. The sole faces forward while the toes point up.
-  ball(shoe,0xe9c394,0,.052,-.038,.081,.146,.079)
-  ball(shoe,white,0,.058,-.084,.085,.156,.046)
-  ball(shoe,sole,0,.058,-.112,.079,.153,.03)
-  ball(shoe,black,0,-.012,.013,.067,.067,.053)
-  ball(shoe,0x985434,0,.062,.025,.052,.086,.025)
-  for(let j=0;j<4;j++){
-    mesh(shoe,cube,white,0,.04+j*.027,.049-j*.005,.09,.009,.009).rotation.z=side*(j%2?.14:-.14)
-  }
+  ball(shoe,black,0,-.012,.013,.058,.068,.052)
+  sneaker(shoe,side)
   return (p,fall)=>{
     const inside=Math.max(0,side*p.lean),outside=Math.max(0,-side*p.lean)
     const reach=inside*(1-.28*p.tuck)
@@ -168,12 +167,13 @@ function leg(parent,side){
 export function rider(scene,kit){
   const base=new T.Group(),body=new T.Group(),torso=new T.Group()
   base.add(body);body.add(torso);scene.add(base)
-  const coat=kit?0x2d99ca:0xf1421b
-  const jeans=0x263449
+  const coat=fabric(kit?0x2d99ca:0xf1421b)
+  const jeans=denim
   const deck=new T.Group()
   scene.add(deck)
   // Deck, maple edge, trucks and bearings
-  for(const [y,col] of [[.119,0xd78b3e],[.133,black]]) {
+  const grip=new T.MeshLambertMaterial({color:black})
+  for(const [y,col] of [[.119,0xd78b3e],[.133,grip]]) {
     mesh(deck,cube,col,0,y,.09,.29,.015,1.13)
     for(const k of [-1,1]) mesh(deck,tube,col,0,y,.09+k*.565,.145,.015,.145)
   }
@@ -186,13 +186,13 @@ export function rider(scene,kit){
       }
     }
   }
-  ball(body,jeans,0,.228,-.119,.235,.12,.25)
+  ball(body,jeans,0,.228,-.119,.216,.108,.188)
   const legs=[leg(body,-1),leg(body,1)]
-  ball(torso,coat,0,.286,.148,.265,.174,.389).rotation.x=-.19
-  ball(torso,coat,0,.31,.334,.306,.179,.213)
-  ball(torso,kit?0x205076:0xaa2c18,0,.337,.44,.255,.141,.129)
-  ball(torso,black,0,.388,.427,.155,.143,.13)
+  jacket(torso,coat)
+  ball(torso,coat,0,.329,.423,.172,.12,.112)
+  ball(torso,black,0,.388,.443,.126,.133,.107)
   const head=helmet(torso,kit)
+  head.scale.setScalar(.76)
   const arms=[arm(body,-1,coat),arm(body,1,coat)]
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=96
@@ -238,7 +238,7 @@ export function rider(scene,kit){
       torso.rotation.z=-p.lean*.29
       torso.position.x=p.lean*.082
       torso.position.y=Math.sin(time*16)*.003
-      head.position.set(0,.607-.037*p.tuck+.026*p.drag,.497+.056*p.tuck)
+      head.position.set(0,.577-.037*p.tuck+.026*p.drag,.497+.056*p.tuck)
       head.rotation.set(.18-p.tuck*.06,-p.lean*.42-curve*2,p.lean*.18)
     }
     torso.updateMatrix()

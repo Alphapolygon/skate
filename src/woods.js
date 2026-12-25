@@ -62,6 +62,40 @@ function blades(){
   return map
 }
 
+// Woody stems with leaf clusters, seed heads, and a few small blooms.
+function brambles(winter){
+  const c=document.createElement('canvas')
+  c.width=384;c.height=256
+  const ctx=c.getContext('2d')
+  let state=1281
+  const rand=()=>((state=(1664525*state+1013904223)>>>0)/4294967296)
+  function leaf(x,y,w,h,angle,color){
+    ctx.fillStyle=color
+    ctx.beginPath();ctx.ellipse(x,y,w,h,angle,0,Math.PI*2);ctx.fill()
+  }
+  for(let i=0;i<78;i++){
+    const dx=(rand()-.5)*318,height=(.28+.67*rand())*(235-.51*Math.abs(dx))
+    const root=192+dx*.47
+    ctx.strokeStyle='#594933';ctx.lineWidth=2
+    ctx.beginPath();ctx.moveTo(root,258)
+    ctx.quadraticCurveTo(root,256-height*.6,192+dx,256-height)
+    ctx.stroke()
+    for(let j=0;j<20;j++){
+      const t=rand(),x=root+dx*.53*t*t,y=256-height*t
+      const sign=j%2?1:-1
+      const v=Math.floor(45+t*107+rand()*96)
+      const tone=winter && rand()<.63?'#ffffff':'rgb('+v+','+v+','+v+')'
+      leaf(x+7*sign,y,7+rand()*12,3+rand()*4,-sign*rand(),tone)
+    }
+    if(!winter && i%5===0){
+      for(let j=0;j<5;j++)leaf(192+dx+rand()*13,252-height+rand()*8,2.4,2.4,0,'#fff7a6')
+    }
+  }
+  const map=new T.CanvasTexture(c)
+  map.colorSpace=T.SRGBColorSpace
+  return map
+}
+
 function crossing(n){
   const pos=[],uv=[],indices=[],normals=[]
   for(let i=0;i<n;i++){
@@ -78,14 +112,21 @@ function crossing(n){
   shape.setIndex(indices)
   return shape
 }
-export const spruce=crossing(3),grass=crossing(2)
+export const spruce=crossing(3),grass=crossing(2),brush=crossing(3)
 const cache=new Map()
 export function foliage(shape,winter){
-  const key=shape===grass?'grass':winter?'frost':'pine'
+  const key=shape===grass?'grass':shape===brush?'brush'+winter:winter?'frost':'pine'
   if(!cache.has(key)){
-    const map=shape===grass?blades():needles(winter)
-    cache.set(key,new T.MeshLambertMaterial({map,alphaTest:.39,side:T.DoubleSide,
-      emissive:0x151a1b,emissiveMap:map}))
+    const map=shape===grass?blades():shape===brush?brambles(winter):needles(winter)
+    const leaves=new T.MeshLambertMaterial({map,alphaTest:.39,side:T.DoubleSide,
+      emissive:0x151a1b,emissiveMap:map})
+    // The crossed cards approximate a volume. Both faces share its upward
+    // normal, so they don't flash dark as the rider goes past.
+    leaves.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nif (!gl_FrontFacing) normal = -normal;')
+    }
+    cache.set(key,leaves)
   }
   return cache.get(key)
 }

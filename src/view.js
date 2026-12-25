@@ -12,9 +12,9 @@ export function view(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
-  const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.035,300)
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.065,300)
   const capture=lens(renderer)
-  const update=hill(scene)
+  const update=hill(scene,renderer.extensions.has('EXT_color_buffer_float'))
   const traffic=vehicles(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
   const mount=new T.Vector3()
@@ -77,7 +77,7 @@ export function view(canvas){
       const {curve}=bend(s),still=opts.calm
       const speed=clamp((p.v-9)/25,0,1)
       cam.fov=(vertical?91:72)+(still?5:10*speed)
-      from=player.head.localToWorld(mount.set(0,.152-.027*p.tuck,.031-.058*p.tuck)).toArray()
+      from=player.head.localToWorld(mount.set(0,.194-.027*p.tuck,.041-.068*p.tuck)).toArray()
       if(still)from=point(s-.61,p.x,.74)
       to=point(s+8.5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck)
       roll=still?0:-curve*2.9-p.lean*.072
@@ -122,7 +122,7 @@ export function view(canvas){
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
-    const light=update(s,hour,cam)
+    const light=update(s,hour,cam,nearby)
     lamp.intensity=light*26
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && mode==='ride')

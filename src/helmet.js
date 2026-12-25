@@ -55,14 +55,14 @@ function lacquer(kit){
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
-  return new T.MeshStandardMaterial({map,roughness:.31})
+  return new T.MeshPhysicalMaterial({map,roughness:.34,clearcoat:1,clearcoatRoughness:.17})
 }
 
 // A smoked shield reflects a stylised treeline in world space. This avoids
 // rendering six more views of the track each frame for a moving cube map.
 function shield(){
   return new T.ShaderMaterial({
-    uniforms:{sky:{value:new T.Color()}},
+    uniforms:{sky:{value:new T.Color()},dome:{value:null},sunDir:{value:new T.Vector3()}},
     vertexShader:`
       varying vec3 normalW,eye;
       void main(){
@@ -73,16 +73,16 @@ function shield(){
       }`,
     fragmentShader:`
       varying vec3 normalW,eye;
-      uniform vec3 sky;
+      uniform vec3 sky,sunDir;
+      uniform sampler2D dome;
       void main(){
         vec3 N=normalize(normalW),V=normalize(eye);
         vec3 ray=reflect(-V,N);
-        float angle=atan(ray.x,ray.z);
-        float trees=.16+.16*sin(angle*5.)+.08*cos(angle*8.)+.032*sin(angle*39.)+.018*sin(angle*71.);
-        float clearing=smoothstep(trees-.12,trees+.09,ray.y);
+        vec2 st=vec2(atan(ray.z,ray.x)*.15915494+.5,asin(clamp(ray.y,-1.,1.))*.31830989+.5);
+        vec3 landscape=texture2D(dome,st).rgb;
         float rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
-        float glint=pow(max(0.,dot(ray,normalize(vec3(.6,.79,-.36)))),50.);
-        vec3 tint=mix(vec3(.026,.075,.105),vec3(.39,.68,.85),clearing);
+        float glint=pow(max(0.,dot(ray,normalize(sunDir))),50.);
+        vec3 tint=vec3(.025,.054,.084)+landscape*vec3(.41,.5,.56);
         tint*=.33+.67*smoothstep(-.2,.46,ray.y);
         tint+=vec3(.11,.14,.16)*exp(-abs(ray.y+.27)*12.);
         tint+=.13*exp(-abs(ray.y-.55)*14.);
@@ -111,7 +111,12 @@ export function helmet(root,kit){
   }
   surface(head,black,64,12,(u,v)=>visor(u,v,true))
   const glass=surface(head,shield(),64,12,(u,v)=>visor(u,v,false))
-  glass.onBeforeRender=(_,scene)=>glass.material.uniforms.sky.value.copy(scene.background)
+  glass.onBeforeRender=(_,scene)=>{
+    const u=glass.material.uniforms
+    u.sky.value.copy(scene.background)
+    u.dome.value=scene.userData.horizon
+    u.sunDir.value.copy(scene.userData.sunDir)
+  }
   for(const side of [-1,1]){
     for(const [material,radius,x,depth] of [[black,.041,.211,.013],[graphite,.033,.218,.006],
       [alloy,.014,.222,.004],[black,.007,.225,.003]]){

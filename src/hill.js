@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js'
-import {spruce,grass,foliage,seasons} from './woods.js'
+import {atmosphere,pavement} from './weather.js'
+import {spruce,grass,brush,foliage,seasons} from './woods.js'
 import {course,point,bend,gates,mix,length,grade,bankAngle} from './ride.js'
 
 let seed=2345
@@ -39,6 +40,27 @@ function sandstone(){
   return {geometry,material:new T.MeshLambertMaterial({map})}
 }
 const crag=sandstone()
+const plank=new T.BoxGeometry()
+function wood(){
+  const c=document.createElement('canvas')
+  c.width=512;c.height=64
+  const g=c.getContext('2d')
+  g.fillStyle='#f8eadd';g.fillRect(0,0,512,64)
+  for(let i=0;i<198;i++){
+    g.fillStyle=i%2?'#3221173d':'#fff4dd56'
+    const x=(i*163.7)%560-110,y=(i*79.25)%64
+    g.fillRect(x,y,45+i%107,1)
+  }
+  for(let i=0;i<6;i++){
+    g.strokeStyle='#23170e55'
+    g.beginPath()
+    g.ellipse(111,37,8+i*6,1+i*.6,.016,0,2*Math.PI);g.stroke()
+  }
+  const map=new T.CanvasTexture(c)
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+  return new T.MeshLambertMaterial({map})
+}
+const timber=wood()
 const mat=new T.MeshLambertMaterial({flatShading:true,side:T.DoubleSide})
 const dummy=new T.Object3D()
 function batch(parent){
@@ -54,10 +76,10 @@ function batch(parent){
   function finish(){
     for(const [shape,list] of groups){
       const material=shape===crag.geometry?crag.material:
-        shape===grass||shape===spruce?foliage(shape,course.index===2):mat
+        shape===plank?timber:shape===grass||shape===spruce||shape===brush?foliage(shape,course.index===2):mat
       const mesh=new T.InstancedMesh(shape,material,list.length)
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
-      mesh.castShadow=shape!==grass
+      mesh.castShadow=shape!==grass && shape!==brush
       mesh.receiveShadow=true
       parent.add(mesh)
     }
@@ -136,10 +158,10 @@ function bank(s,x){
   const rise=.25+.26*Math.cos(s*.053+side*2.7)+.09*Math.sin(s*.42)
   return Math.min(u-3.32,6)*rise+Math.max(0,u-9)*.08
 }
-function terrain(scene){
+function terrain(scene,shadow){
   const season=seasons[course.index],greens=season.field
   const ridge=course.index===1,winter=course.index===2,hollow=course.index===3
-  const road=new T.MeshLambertMaterial({map:asphalt()})
+  const road=pavement(asphalt(),ridge,shadow)
   const line=new T.MeshLambertMaterial({color:0xfff8d8})
   const grit=road.map.clone()
   grit.repeat.set(2,2)
@@ -167,9 +189,14 @@ function terrain(scene){
         if(fence && s%3===0){
           put(box,at(3.58,.43),'#7a4c32',.14,1.12,.15,yaw)
           put(box,at(3.58,.92),'#f8deb0',.145,.14,.155,yaw)
+          if(s%6===0){
+            put(box,at(3.49,.918),'#24282c',.06,.101,.161,yaw)
+            put(box,at(3.483,.918),'#ff7617',.054,.067,.173,yaw)
+          }
           for(const h of [.37,.76]){
             const a=new T.Vector3(...at(3.55,h)),b=new T.Vector3(...at(3.55,h,s+3)),delta=b.clone().sub(a)
-            put(box,a.lerp(b,.5).toArray(),'#ae7640',.1,.145,delta.length()+.04,-bend(s+1.5).angle,0,Math.asin(delta.y/delta.length()))
+            put(box,at(3.486,h),'#4f4a44',.021,.042,.042,yaw)
+            put(plank,a.lerp(b,.5).toArray(),'#a87a54',.1,.145,delta.length()+.04,-bend(s+1.5).angle,0,Math.asin(delta.y/delta.length()))
           }
         }
         if(!fence && s%9===0){
@@ -184,6 +211,25 @@ function terrain(scene){
         for(let j=0;j<3;j++){
           const d=3.65+random()**2*2.35,h=(.17+random()*.38)*(winter?.56:1),t=s+random()
           if(!winter)put(grass,at(d,h*.27,t),pick(season.grass),.96,h,.96,random()*3)
+        }
+        // Break up the shoulder with clumps rather than a continuous hedge.
+        // Use a separate pattern so adding detail leaves the tree layout intact.
+        const patch=Math.sin(s*.43+side*7)+.48*Math.sin(s*.084)
+        const drift=.5+.5*Math.sin(74.29*s+side)
+        if(patch>-.51){
+          const d=4.05+drift*2.35,h=(.59+patch*.47+drift*.52)*(winter?.78:1)
+          const tint=winter?'#c5ceda':season.grass[Math.floor(2.99*drift)]
+          put(brush,at(d,h*.39),tint,1.96,h,1.96,s*2.39)
+        }
+        if(!winter){
+          const h=.24+.21*drift
+          put(grass,at(3.42+drift*.2,h*.33),season.grass[1],.91,h,.91,s*1.5)
+        }
+        if(s%2===0){
+          for(let j=0;j<4;j++){
+            const size=.018+.031*Math.abs(Math.sin(s+j))
+            put(rock,at(3.03+.23*drift,size*.21,s+.155*j),'#928475',size*1.45,size,size*1.94,j)
+          }
         }
         // Exposed rock cuts alternate with open sections on Copper Ridge.
         const cliff=ridge && (side===-1?Math.cos(s*.021)>-.41:Math.sin(s*.023)<-.64)
@@ -255,8 +301,9 @@ function markers(scene){
   }
   finish()
 }
-export function hill(scene){
+export function hill(scene,hdr){
   let loaded,land,chunks
+  const carShadow=new T.Vector4()
   function rebuild(){
     if(land){
       scene.remove(land)
@@ -273,7 +320,7 @@ export function hill(scene){
     }
     seed=course.seed
     land=new T.Group()
-    chunks=terrain(land)
+    chunks=terrain(land,carShadow)
     markers(land)
     scene.add(land)
     loaded=course
@@ -342,9 +389,14 @@ export function hill(scene){
   ]
   const moonlight=['#293a62','#1f3252','#142741']
   scene.background=new T.Color()
+  const illuminating=atmosphere(scene,sky,offset,hdr)
   scene.fog=new T.FogExp2(0,0)
   let last,lamps
-  return (s,hour,cam)=>{
+  return (s,hour,cam,nearby)=>{
+    if(nearby){
+      const {car,gap}=nearby
+      carShadow.set(car.x,s+gap,car.width,car.half)
+    }else carShadow.set(0,-100,1,1)
     if(loaded!==course)rebuild()
     for(const c of chunks)c.group.visible=c.start>s-80 && c.start<s+142
     if(hour!==last){
@@ -357,6 +409,8 @@ export function hill(scene){
       ambient.intensity=mix(a[6],b[6],f)
       sun.intensity=mix(a[7],b[7],f)
       lamps=mix(a[8],b[8],f)
+      illuminating(lamps)
+      if(hdr)ambient.intensity*=.83
       scene.fog.density=mix(.015,.024,lamps)
       mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).lerp(new T.Color(moonlight[j]),lamps).lerp(scene.fog.color,.28))
       const phase=(hour-6)*Math.PI/12

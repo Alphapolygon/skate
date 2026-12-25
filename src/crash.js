@@ -23,7 +23,7 @@ export function tumble(impact){
   function link(a,b,min=a.p.distanceTo(b.p),max=min){
     links.push({a,b,min,max})
   }
-  const head=node(0,.554,.476,.235,3.5)
+  const head=node(0,.554,.476,.18,3.5)
   const limbs=[-1,1].map(k=>({
     hip:node(k*.125,.22,-.162,.14,4),
     shoulder:node(k*.205,.325,.31,.152,3),

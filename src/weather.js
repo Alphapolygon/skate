@@ -1,0 +1,135 @@
+import * as T from '../vendor/three.module.min.js'
+
+// Tileable value noise. Integer periods keep both the panorama and the
+// pavement continuous across their texture seams.
+function noise(x,y,w,h){
+  const cell=(a,b)=>{
+    let n=Math.imul(1327217885,a%w)^Math.imul(1588635695,b%h)
+    n=Math.imul(n^(n>>>16),0x45d9f3b)
+    return ((n^(n>>>16))>>>0)/4294967296
+  }
+  const i=Math.floor(x),j=Math.floor(y)
+  const f=t=>t*t*(3-2*t)
+  const u=f(x-i),v=f(y-j)
+  return T.MathUtils.lerp(T.MathUtils.lerp(cell(i,j),cell(i+1,j),u),
+    T.MathUtils.lerp(cell(i,j+1),cell(i+1,j+1),u),v)
+}
+
+function panorama(){
+  const w=512,h=256,data=new Uint16Array(w*h*4)
+  for(let i=0;i<w;i++){
+    const u=(i+.5)/w
+    const canopy=.06+.35*noise(u*12,2,12,8)+.22*noise(u*118,2,118,8)
+    for(let j=0;j<h;j++){
+      const v=(j+.5)/h,y=Math.sin(Math.PI*(v-.5))
+      const cloud=noise(u*12,v*15,12,15)*.64+noise(u*36,v*45,36,45)*.26+noise(u*84,v*96,84,96)*.1
+      const haze=Math.exp(-Math.abs(y)*3)
+      const white=T.MathUtils.smoothstep(cloud,.46,.74)*(1-y**4)
+      let r=.35+1.41*haze+1.48*white,g=.77+1.15*haze+1.3*white,b=1.38+.87*haze+white
+      if(y<canopy){
+        const shade=.026+.14*cloud**2
+        r=shade*.63;g=shade;b=shade*.76
+      }
+      if(y<-.09){r=.095;g=.09;b=.087}
+      const k=(i+j*w)*4
+      data[k]=T.DataUtils.toHalfFloat(r)
+      data[k+1]=T.DataUtils.toHalfFloat(g)
+      data[k+2]=T.DataUtils.toHalfFloat(b)
+      data[k+3]=0x3c00
+    }
+  }
+  const map=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType)
+  map.mapping=T.EquirectangularReflectionMapping
+  map.magFilter=map.minFilter=T.LinearFilter
+  map.wrapS=T.RepeatWrapping
+  map.needsUpdate=true
+  return map
+}
+
+// Three prefilters the floating-point environment once. The direct light
+// supplies the moving solar highlight, so it isn't baked into the panorama.
+export function atmosphere(scene,sky,offset,hdr){
+  const env=panorama()
+  scene.userData.horizon=env
+  scene.userData.sunDir=offset
+  if(hdr)scene.environment=env
+  const uniforms={dome:{value:env},tint:{value:scene.background},sunDir:{value:offset},dark:{value:0}}
+  const dome=new T.Mesh(new T.SphereGeometry(246,48,24),new T.ShaderMaterial({
+    uniforms,side:T.BackSide,depthWrite:false,
+    vertexShader:`
+      varying vec3 ray;
+      void main(){
+        ray=position;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 ray;
+      uniform sampler2D dome;
+      uniform vec3 tint,sunDir;
+      uniform float dark;
+      void main(){
+        vec3 dir=normalize(ray);
+        float light=max(dot(dir,normalize(sunDir)),0.);
+        vec2 st=vec2(atan(dir.z,dir.x)*.15915494+.5,asin(clamp(dir.y,-1.,1.))*.31830989+.5);
+        vec3 sky=texture2D(dome,st).rgb;
+        sky=mix(vec3(1.05),sky*.85,smoothstep(.43,.64,dir.y));
+        vec3 halo=vec3(1.,.82,.64)*(.42*pow(light,14.)+2.6*pow(light,220.)+12.*pow(light,3500.));
+        gl_FragColor=vec4(tint*sky+halo*pow(1.-dark,3.),1.);
+      }`
+  }))
+  dome.renderOrder=-5
+  sky.add(dome)
+  return lamps=>{
+    uniforms.dark.value=lamps
+    scene.environmentIntensity=.42*(1-lamps)+.065
+  }
+}
+
+// A long, narrow texture keeps wet patches independent of the 6 m grit tile.
+// A second, offset sample breaks up repeated patterns along the descent.
+function drainage(){
+  const w=256,h=1024,bytes=new Uint8Array(w*h)
+  for(let i=0;i<w;i++)for(let j=0;j<h;j++){
+    const u=i/w,v=j/h
+    let level=0
+    for(const f of [1,2,4,8,16]){
+      level+=noise(u*4*f,v*12*f,4*f,12*f)*f**(-.75)
+    }
+    bytes[i+j*w]=Math.min(255,level*114)
+  }
+  const tex=new T.DataTexture(bytes,w,h,T.RedFormat)
+  tex.magFilter=T.LinearFilter
+  tex.minFilter=T.LinearMipMapLinearFilter
+  tex.wrapS=tex.wrapT=T.RepeatWrapping
+  tex.generateMipmaps=true
+  tex.anisotropy=4
+  tex.needsUpdate=true
+  return tex
+}
+const moisture=drainage()
+export function pavement(map,dry,shadow){
+  const m=new T.MeshStandardMaterial({map,color:0xcac8c7})
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.underbody={value:shadow}
+    shader.uniforms.pools={value:moisture}
+    shader.uniforms.rain={value:dry?.62:1}
+    shader.fragmentShader='uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`
+        vec2 st=vMapUv*vec2(1.,.107);
+        float water=texture2D(pools,st).r*.74+texture2D(pools,st*vec2(1.7,.58)+.23).r*.26;
+        float wet=smoothstep(.492,.551,water+(diffuseColor.g-.21)*.11)*rain;
+        diffuseColor.rgb*=1.-wet*.76;
+        float roughnessFactor=mix(.92,.094,wet);
+      `)
+      .replace('#include <opaque_fragment>',`
+        // Track coordinates match the bank and pitch under the chassis.
+        vec2 delta=abs(vMapUv*6.-vec2(3.,0.)-underbody.xy)/underbody.zw;
+        float contact=(1.-smoothstep(.59,1.34,delta.x))*(1.-smoothstep(.67,1.17,delta.y));
+        vec2 axle=(delta-vec2(.85,.66))*vec2(2.4,4.);
+        outgoingLight*=1.-.52*contact-.32*exp(-dot(axle,axle)*3.);
+        #include <opaque_fragment>
+        gl_FragColor.a=1.-wet;
+      `)
+  }
+  return m
+}

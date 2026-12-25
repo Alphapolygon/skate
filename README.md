@@ -44,10 +44,12 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 ## Project
 
 - `src/tracks.js` defines headings, grades, gates and progression. `src/ride.js` builds the active route and runs the fixed 120 Hz simulation, split timing and local rankings.
-- `src/woods.js` draws foliage textures at startup for the instanced trees and grass.
+- `src/woods.js` draws seasonal foliage textures at startup for the instanced trees, shrubs and grass.
+- `src/weather.js` builds the HDR sky and the wet asphalt material. Reflections use the sky plus nearby objects visible in the frame. Wetness has no effect on handling.
+- `src/apparel.js` generates cloth textures, creased sleeves, denim and shoes. `src/helmet.js` models the shell and smoked visor.
 - `src/hill.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
-- `src/motion.js` draws dust and debris. `src/lens.js` applies a WebGL camera effect to the game world.
+- `src/motion.js` draws dust and debris. `src/lens.js` traces wet-road reflections against scene depth and applies bloom, exposure and lens effects before drawing the HUD.
 - `src/traffic.js` defines vehicle movement, collisions and truck clearances. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
 - `src/main.js` handles input, presentation and storage. `src/audio.js` synthesizes wheel, wind and impact sounds.
