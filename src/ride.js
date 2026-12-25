@@ -58,7 +58,7 @@ export function retry(r,index,offRoad=false) {
   const shot=offRoad?null:source.shots[index]
   const start=shot?shot.time-8:r.time-(offRoad?2.5:4)
   let frame=clamp(Math.floor(start*fps),0,source.frames.length-1)
-  while(frame>0 && Math.abs(source.frames[frame].x)>2.48)frame--
+  if(offRoad)while(frame>0 && Math.abs(source.frames[frame].x)>2.48)frame--
   r.p={...source.frames[frame],wave:0}
   if(source===r.day) r.p.x+=r.p.x<=0?1.55:-1.55
   r.frames=r.frames.slice(0,frame)

@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {ride,step,bend,score,retry,sample} from '../src/ride.js'
+import {filmFrame} from '../src/film.js'
 
 function run(tuck,day,target=0){
   const r=ride(day)
@@ -17,7 +18,7 @@ function run(tuck,day,target=0){
 test('Mill Road pace and gates',()=>{
   const fast=run(1), cruise=run(0)
   console.log('Full tuck', fast.time,'Coasting',cruise.time)
-  assert.ok(fast.time>=58 && fast.time<65)
+  assert.ok(fast.time>=60 && fast.time<65)
   assert.ok(cruise.time>70 && cruise.time<=90)
 })
 test('paired ride, resync and replay',()=>{
@@ -36,4 +37,33 @@ test('camera boundaries',()=>{
   assert.match(score({x:1.2,s:158},kit),/ahead/)
   assert.equal(score({x:-2,s:142},kit,9),'')
   assert.match(score({x:3.1,s:154},kit),/road/)
+})
+test('off-road recovery rewinds both clocks without skipping gates',()=>{
+  const night=ride(run(1))
+  let event
+  for(let i=0;i<500;i++){
+    event=step(night,{steer:1})
+    if(event==='off')break
+  }
+  assert.equal(event,'off')
+  retry(night,0,true)
+  assert.equal(night.p.s,0)
+  assert.equal(night.shots.length,0)
+  assert.equal(night.time,0)
+})
+test('saved cut plays from a snapshot with three held crossings',()=>{
+  const day=run(0)
+  const night=run(0,day,1.55)
+  const cut=JSON.parse(JSON.stringify(night))
+  retry(night,0)
+  for(let frame=0;frame<1050;frame++){
+    const f=filmFrame(cut,frame/30)
+    assert.ok([...f.from,...f.to,f.p.s].every(Number.isFinite))
+    if(f.night)assert.ok(f.ghost)
+  }
+  for(const [t,s] of [[22,150],[26,390],[30,650]]){
+    const f=filmFrame(cut,t)
+    assert.ok(Math.abs(f.p.s-s)<.01)
+    assert.match(f.caption,/Keeper/)
+  }
 })

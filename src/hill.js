@@ -123,7 +123,7 @@ function terrain(scene){
           put(box,at(3.28,.59),'#ff952e',.085,.082,.16,yaw)
         }
         for(let j=0;j<3;j++){
-          const d=3.48+random()*4.6,t=s+random(),h=random()**2*.63+.11
+          const d=3.55+random()*4.6,t=s+random(),h=Math.min((d-3.24)*.67,random()**2*.63+.11)
           const stone=random()<.19
           put(rock,at(d,h*.14,t),stone?pick(['#7f7664','#746e5f','#9a9885']):pick(shrubs),h*1.3,h,h*1.5,random()*6,.22)
         }
@@ -199,6 +199,10 @@ function markers(scene){
     scene.add(banner)
     put(box,point(s,0,3.28),'#19252c',6.45,.17,.08,yaw)
     banner.translateZ(.06)
+    const reverse=banner.clone()
+    reverse.translateZ(-.12)
+    reverse.rotateY(Math.PI)
+    scene.add(reverse)
   }
   finish()
 }

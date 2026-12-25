@@ -50,8 +50,8 @@ export function view(canvas){
     if(menu){
       const pan=opts.calm?0:Math.sin(time*.4)
       cam.fov=vertical?67:52
-      from=point(-2.01,-1.46+.055*pan,1.0+.03*pan)
-      to=point(3,vertical?1.84:.22,vertical?2.36:.52)
+      from=point(vertical?-2.65:-2.01,-1.46+.055*pan,1.0+.03*pan)
+      to=point(3,vertical?1.45:.22,vertical?1.89:.52)
       roll=-.042
     }else if(film){
       ;({from,to,roll=0}=film)

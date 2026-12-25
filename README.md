@@ -17,6 +17,8 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 
 Gravity gets you moving. Lean in before the apex and release early. Drag overrides tuck. On a night retry you start alongside Pip about eight seconds before the camera. Settings include remappable keys, a high camera, reduced motion, toggle controls and a wider timing window.
 
+Finish both rides for a 35-second film, including any missed shots. Wave together during a keeper at Last Post for an alternate ending. Save the cut to revisit it from the title screen. One film is kept in this browser, and saving again replaces it.
+
 ## Project
 
 - `src/ride.js` defines the route, fixed 120 Hz simulation, 30 Hz recordings and shot rules.

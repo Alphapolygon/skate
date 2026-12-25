@@ -1,6 +1,7 @@
 import {ride,step,bend,gates,length,dt,retry,sample,clamp} from './ride.js'
 import {view} from './view.js'
 import {RoadSound} from './audio.js'
+import {filmFrame} from './film.js'
 
 const $=id=>document.getElementById(id)
 const show=(id,on)=>$(id).hidden=!on
@@ -18,6 +19,7 @@ const format=t=>{
 }
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
 let closeAction=null,bind=null,saved=read('film')
+let filmTime=0,fromLibrary=false
 const held=new Set(),latched={tuck:false,drag:false}
 let retryAt=null,gamepad={},analog=0
 const gateIcons=[...$('progress').querySelectorAll('i')]
@@ -43,6 +45,8 @@ function transition(next){
   const menu=mode==='menu',running=mode==='ride'
   show('menu',menu);show('footer',menu);show('shade',menu);show('hud',running)
   show('pause',running);show('saved',!!saved)
+  show('viewer',mode==='film')
+  document.querySelector('header').hidden=mode==='film'
   show('screen',false)
   $('course').innerHTML=menu?courseTitle:'<em>'+(r.day?'NIGHT · KIT':'DAY · PIP')+'</em>'
   document.activeElement?.blur()
@@ -64,6 +68,7 @@ function go(){
 function start(day=null){
   r=ride(day)
   notice=''
+  expiry=0
   go()
 }
 function replay(i){
@@ -130,6 +135,26 @@ function pause(){
     [['Resume',go,'primary'],['Retry approach',()=>replay(target())],['Restart ride',()=>start(r.day)],
     ['How to play',help],['Settings',settings],['Title screen',home]],go)
 }
+function watch(library=false){
+  fromLibrary=library
+  if(library)r=saved
+  filmTime=0
+  if(!opts.mute)sound.start()
+  transition('film')
+}
+function endFilm(){
+  if(fromLibrary)home()
+  else finish()
+}
+function saveFilm(){
+  // Store a snapshot so retrying the current run never edits the saved cut.
+  const ok=save('film',r)
+  if(ok)saved=read('film')
+  dialog(ok?'Film saved':'Storage full',ok?
+    '<p>Watch your latest film from the title screen on this device.</p>':
+    '<p>Browser storage is unavailable. You can still watch this cut now.</p>',
+    [['Watch film',()=>watch(),'primary'],['Back',finish]],finish)
+}
 function finish(){
   transition('finish')
   const count=r.shots.filter(s=>!s.miss).length
@@ -144,7 +169,9 @@ function finish(){
   }else{
     const miss=r.shots.findIndex(a=>a.miss)
     dialog(count?count+' / 3 <em>keepers</em>':'Try another line',summary,
-      [...(miss>=0?[['Retry '+gates[miss].name,()=>replay(miss),'primary']]:[]),
+      [['Watch film  ·  35 s',()=>watch(),'primary'],
+        ['Save film locally',saveFilm],
+        ...(miss>=0?[['Retry '+gates[miss].name,()=>replay(miss)]]:[]),
         ['Restart night',()=>start(r.day)],['New day run',()=>start()],['Title screen',home]])
   }
 }
@@ -165,6 +192,7 @@ function release(k){
 function escape(){
   if(closeAction)closeAction()
   else if(mode==='ride')pause()
+  else if(mode==='film')endFilm()
 }
 const action=code=>Object.keys(opts.keys).find(k=>opts.keys[k]===code)||
   ({ArrowLeft:'left',ArrowRight:'right',ArrowUp:'tuck',ArrowDown:'drag'})[code]
@@ -205,7 +233,7 @@ function poll(){
     if(down && !gamepad[k]){
       if(k==='pause'||k==='back')escape()
       else if(mode==='ride')press(k)
-      else if(k==='wave'){
+      else if(k==='wave' && mode!=='film'){
         if(!$('screen').hidden)($('panel').querySelector(':focus')||$('panel').querySelector('button'))?.click()
         else start()
       }else if((k==='up'||k==='down')&&!$('screen').hidden){
@@ -283,6 +311,8 @@ $('start').onclick=()=>start()
 $('help').onclick=help
 $('pause').onclick=pause
 $('options').onclick=settings
+$('saved').onclick=()=>watch(true)
+$('exit').onclick=endFilm
 function frame(now){
   const elapsed=clamp((now-last)/1000,0,.2)
   time+=elapsed
@@ -292,7 +322,14 @@ function frame(now){
     if(retryAt!==null && now-retryAt>=1000)start(r.day)
     simulate(elapsed)
   }
-  draw({mode,r,time,opts})
+  if(mode==='film'){
+    filmTime+=elapsed
+    const film=filmFrame(r,filmTime)
+    text('film-caption',film.caption)
+    sound.update(opts.mute||filmTime>32||filmTime<4?null:film.p)
+    draw({mode,r,time,opts,film})
+    if(filmTime>=35)endFilm()
+  }else draw({mode,r,time,opts})
   requestAnimationFrame(frame)
 }
 mute()
