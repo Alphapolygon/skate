@@ -5,11 +5,18 @@ export const gates = [
 export const clamp = (x,l,h) => Math.max(l,Math.min(h,x))
 export const mix = (a,b,f) => a+(b-a)*f
 // Distance and compass heading. The derivative drives both the banking and the handling.
-const turns = [
-  [0,0],[12,0],[45,47],[60,47],[110,-29],[125,-29],[166,14],
-  [194,14],[232,-44],[251,-44],[286,19],[312,19],[347,54],
-  [360,54],[399,-48],[428,-48],[462,8],[489,8],[523,-56],
-  [536,-56],[582,22],[612,22],[649,-4],[678,-4],[712,26],[740,26]
+export const turns = [
+  // Rolling start, linked S and the opening camera.
+  [0,0],[12,0],[44,46],[55,46],[93,-36],[102,-36],[129,5],
+  [137,5],[162,32],
+  // Fast reversal into two offset bends. A short straight sets up the Elbow.
+  [177,32],[212,-51],[218,-51],[251,27],[262,27],[289,-22],
+  [298,-22],[333,54],[355,54],[393,-58],
+  // Countersteer out of the hairpin, then a descending double switchback.
+  [400,-58],[435,24],[442,24],[468,-18],[477,-18],[502,30],
+  [511,30],[544,-61],[550,-61],[588,40],
+  // Room to pair up at Last Post, then a final flick past the finish.
+  [601,40],[636,-9],[666,-9],[688,22],[693,22],[715,-10],[740,-10]
 ]
 export function bend(s) {
   let i=1
@@ -94,7 +101,7 @@ export function step(r,input,window=6) {
   const slope=(elevation(p.s)-elevation(p.s+1))-.09
   const gap=r.day?sample(r.day.frames,r.time).s-p.s:0
   // Extra tuck power when catching a faster recorded line.
-  const goal=9.95+slope*9+p.tuck*(2.25+clamp(gap*.28,0,3.8))-p.drag*5.4
+  const goal=9.95+slope*9+p.tuck*(2.25+clamp(gap*.28,0,3.8))-p.drag*(3.48+clamp(-gap*.18,0,1.9))
   p.v+=dt*((goal-p.v)*(drag?1.85:.82)-scrub*6.6-Math.abs(p.lean)*.24)
   p.v=clamp(p.v,3.6,16.5)
   const steer=p.lean*(4.25-p.tuck*.6+p.drag*.35)
@@ -116,4 +123,3 @@ export function step(r,input,window=6) {
   }
   if(p.s===length){ r.done=true;return 'finish' }
 }
-

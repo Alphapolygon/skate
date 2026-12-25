@@ -236,10 +236,18 @@ export function hill(scene){
   }
   const sun=new T.DirectionalLight()
   sun.castShadow=true
-  sun.shadow.mapSize.set(2048,2048)
-  Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:95})
-  sun.shadow.bias=-.00022
-  sun.shadow.normalBias=.018
+  // Cover the visible road plus the tree crowns casting across it. Keep the
+  // light aligned to its texel grid so shadows don't crawl along the asphalt.
+  const radius=72, size=matchMedia('(pointer:coarse)').matches?2048:3072
+  sun.shadow.mapSize.set(size,size)
+  Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:1,far:240})
+  sun.shadow.bias=-.00011
+  sun.shadow.normalBias=.022
+  const offset=new T.Vector3(24,33,-14).setLength(120)
+  const right=new T.Vector3(0,1,0).cross(offset).normalize()
+  const up=offset.clone().cross(right).normalize()
+  const texel=2*radius/size
+  const shadowCenter=new T.Vector3()
   const ambient=new T.HemisphereLight()
   scene.add(sun,sun.target,ambient)
   let last
@@ -258,7 +266,12 @@ export function hill(scene){
       sun.intensity=night?1.13:2.55
     }
     sky.position.copy(cam.position)
-    sun.target.position.fromArray(point(s+8))
-    sun.position.copy(sun.target.position).add(new T.Vector3(24,33,-14))
+    shadowCenter.fromArray(point(s+33))
+    for(const axis of [right,up]){
+      const d=shadowCenter.dot(axis)
+      shadowCenter.addScaledVector(axis,Math.round(d/texel)*texel-d)
+    }
+    sun.target.position.copy(shadowCenter)
+    sun.position.copy(shadowCenter).add(offset)
   }
 }

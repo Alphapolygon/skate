@@ -12,10 +12,13 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Tuck | W or ↑ | RT |
 | Drag | S or ↓ | LT |
 | Wave | Space | A |
+| Cycle helmet, low chase and high chase cameras | C | X |
 | Retry approach / hold one second to restart | R | Y |
 | Pause | Esc | Start |
 
-Gravity gets you moving. Lean in before the apex and release early. Drag overrides tuck. On a night retry you start alongside Pip about eight seconds before the camera. Settings include remappable keys, a high camera, reduced motion, toggle controls and a wider timing window.
+Gravity gets you moving. The 17 bends include a 112° left at the Elbow and two linked switchbacks after the halfway point. Lean in before the apex and release early. Drag overrides tuck. On a night retry you start alongside Pip about eight seconds before the camera.
+
+The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls and a wider timing window.
 
 Finish both rides for a 35-second film, including any missed shots. Wave together during a keeper at Last Post for an alternate ending. Save the cut to revisit it from the title screen. One film is kept in this browser, and saving again replaces it.
 

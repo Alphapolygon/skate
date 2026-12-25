@@ -9,9 +9,16 @@ const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const read=k=>{try{return JSON.parse(localStorage.getItem('rolling.'+k))}catch{return null}}
 const save=(k,v)=>{try{localStorage.setItem('rolling.'+k,JSON.stringify(v));return true}catch{return false}}
 const sound=new RoadSound()
-const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',retry:'KeyR'}
-const opts={high:false,calm:matchMedia('(prefers-reduced-motion: reduce)').matches,wide:false,
-  toggle:false,mute:false,keys:{...defaults},...read('options')}
+const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',retry:'KeyR',camera:'KeyC'}
+const cameras=['Helmet','Low chase','High chase']
+const opts={calm:matchMedia('(prefers-reduced-motion: reduce)').matches,wide:false,
+  toggle:false,mute:false,...read('options')}
+opts.keys={...defaults,...opts.keys}
+if(!cameras.includes(opts.camera))opts.camera=opts.high?'High chase':'Helmet'
+function cycleCamera(){
+  opts.camera=cameras[(cameras.indexOf(opts.camera)+1)%cameras.length]
+  save('options',opts)
+}
 const key=name=>opts.keys[name].replace(/^Key|^Digit/,'')
 const format=t=>{
   const cs=Math.round(t*100)
@@ -111,17 +118,22 @@ function help(){
     '<p>Stay on the asphalt, within '+(opts.wide?9:6)+' m of Pip and at least 1.2 m apart sideways. Aim for one keeper to win.</p>'+
     [['Lean',key('left')+' / '+key('right'),'Left stick'],['Tuck · speed up',key('tuck'),'RT'],
       ['Drag · brake',key('drag'),'LT'],['Wave',key('wave'),'A'],['Retry · hold to restart',key('retry'),'Y'],
-      ['Pause','Esc','Start']].map(([a,b,c])=>'<div class="row">'+a+'<span>'+c+'</span><kbd>'+b+'</kbd></div>').join(''),
+      ['Camera',key('camera'),'X'],['Pause','Esc','Start']].map(([a,b,c])=>'<div class="row">'+a+'<span>'+c+'</span><kbd>'+b+'</kbd></div>').join(''),
     [[mode==='menu'?'Start run':'Back',mode==='menu'?()=>start():back,'primary']],back)
 }
 function settings(){
   if(mode==='ride')transition('pause')
   dialog('Settings',
-    [['high','Higher chase camera'],['calm','Reduced motion'],['wide','Wider camera window · ±9 m'],['toggle','Toggle tuck and drag']].map(([k,label])=>
+    '<button id="viewpoint" class="row" style="width:100%">Camera <span>'+opts.camera+' ↻</span></button>'+
+    [['calm','Reduced motion'],['wide','Wider camera window · ±9 m'],['toggle','Toggle tuck and drag']].map(([k,label])=>
       '<label class="row">'+label+'<input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'></label>').join('')+
     '<p>Choose an action to change its key.</p>'+
     Object.keys(defaults).map(k=>'<button class="row" style="width:100%" data-bind="'+k+'">'+k+'<kbd>'+key(k)+'</kbd></button>').join(''),
     [['Done',back,'primary'],['Reset keys',()=>{opts.keys={...defaults};save('options',opts);settings()}]],back)
+  $('viewpoint').onclick=()=>{
+    cycleCamera()
+    $('viewpoint').querySelector('span').textContent=opts.camera+' ↻'
+  }
   document.querySelectorAll('[data-opt]').forEach(el=>el.onchange=()=>{
     opts[el.dataset.opt]=el.checked;save('options',opts)
   })
@@ -180,6 +192,7 @@ function finish(){
 function press(k){
   if(mode!=='ride'||held.has(k))return
   held.add(k)
+  if(k==='camera')cycleCamera()
   if(k==='wave')r.waveEnd=r.time+1
   if(k==='retry')retryAt=performance.now()
   if(opts.toggle && k in latched){
@@ -230,7 +243,7 @@ function poll(){
   const value=i=>pad?.buttons[i]?.value||0
   const axis=pad?.axes[0]||0
   analog=Math.sign(axis)*clamp((Math.abs(axis)-.13)/.87,0,1)
-  for(const [k,i] of Object.entries({wave:0,retry:3,drag:6,tuck:7,pause:9,back:1,up:12,down:13})){
+  for(const [k,i] of Object.entries({wave:0,camera:2,retry:3,drag:6,tuck:7,pause:9,back:1,up:12,down:13})){
     const down=value(i)>.2
     if(down && !gamepad[k]){
       if(k==='pause'||k==='back')escape()

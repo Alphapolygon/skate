@@ -11,6 +11,7 @@ export function view(canvas){
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.035,300)
   const update=hill(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
+  const mount=new T.Vector3()
   const effects=new T.Group()
   const animate=motion(cam,effects)
   scene.add(cam)
@@ -40,6 +41,12 @@ export function view(canvas){
     const s=p.s
     pip.pose(ghost||(!night?p:null),time)
     kit.pose(night?p:null,time)
+    const helmet=!menu && !film && opts.camera==='Helmet'
+    const player=night?kit:pip
+    pip.head.visible=!helmet||night
+    kit.head.visible=!helmet
+    // Pip is pass-through. Keep the camera out of the other helmet.
+    if(helmet && ghost && Math.abs(ghost.x-p.x)<.58 && ghost.s-p.s<.65)pip.base.visible=false
     lamp.intensity=night?26:0
     lamp.position.fromArray(point(s+3,p.x,2.1))
     tail.forEach((m,i)=>{
@@ -60,14 +67,24 @@ export function view(canvas){
     }else if(film){
       ;({from,to,roll=0}=film)
       cam.fov=film.fov||57
+    }else if(helmet){
+      // Follow the top mount, but look along the road instead of inheriting
+      // the head's full yaw during a quick left-to-right transition.
+      const {curve}=bend(s),still=opts.calm
+      const speed=clamp((p.v-5)/8,0,1)
+      cam.fov=(vertical?91:72)+(still?5:10*speed)
+      from=player.head.localToWorld(mount.set(0,.196,.082-.067*p.tuck)).toArray()
+      if(still)from=point(s-.61,p.x,.74)
+      to=point(s+5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck)
+      roll=still?0:-curve*1.18-p.lean*.072
     }else{
-      const high=opts.high,still=opts.calm
+      const high=opts.camera==='High chase',still=opts.calm
       const f=clamp((p.v-5)/8,0,1)
       cam.fov=(vertical?77:62)+(still?5:12*f)
-      const gap=high?4.7:3.2
+      const gap=high?4.7:2.68
       const ahead=high?6.5:5.8
       const side=clamp(p.x*.87+(still?0:p.lean*.32),-2.27,2.27)
-      from=point(s-gap,side,high?2.85:1.51+(still?0:.095*f-.28*p.tuck))
+      from=point(s-gap,side,high?2.85:1.09+(still?0:.065*f-.18*p.tuck))
       to=point(s+ahead,p.x*.61,(high?.1:.34))
       roll=still?0:p.lean*.044+bend(s).curve*.78
     }

@@ -16,45 +16,103 @@ function mesh(parent,geo,col,x,y,z,w=1,h=1,d=1){
   return m
 }
 function ball(parent,...args){return mesh(parent,globe,...args)}
-function link(parent,col,a,b,r,end=r){
-  const dir=b.clone().sub(a),mid=a.clone().lerp(b,.5)
-  const part=mesh(parent,new T.CylinderGeometry(end,r,dir.length(),16),col,...mid.toArray())
-  part.quaternion.setFromUnitVectors(v(0,1,0),dir.normalize())
-  return part
+// Two fixed-length segments meet at an elbow or knee. Project the preferred
+// bend direction onto the plane perpendicular to the shoulder-to-wrist axis.
+function joint(a,b,pole,upper,lower){
+  const axis=b.clone().sub(a)
+  const distance=axis.length()
+  axis.normalize()
+  const along=(upper*upper-lower*lower+distance*distance)/(2*distance)
+  const height=Math.sqrt(Math.max(0,upper*upper-along*along))
+  pole.addScaledVector(axis,-pole.dot(axis)).normalize()
+  return a.clone().addScaledVector(axis,along).addScaledVector(pole,height)
+}
+function segment(parent,col,r,end=r){
+  const part=mesh(parent,new T.CylinderGeometry(end,r,1,16),col,0,0,0)
+  const up=v(0,1,0),dir=v()
+  return (a,b,from=0,to=1)=>{
+    dir.subVectors(b,a)
+    part.position.lerpVectors(a,b,(from+to)/2)
+    part.scale.y=dir.length()*(to-from)
+    part.quaternion.setFromUnitVectors(up,dir.normalize())
+  }
 }
 function arm(parent,side,coat){
-  const root=new T.Group()
-  parent.add(root)
-  root.position.set(side*.205,.325,.31)
-  const a=v(0,0,0), b=v(side*.125,-.175,-.19), c=v(side*.2,-.188,-.48)
-  link(root,coat,a,b,.106,.08)
-  ball(root,coat,0,0,0,.115,.118,.125)
-  ball(root,coat,...b.toArray(),.081,.084,.085)
-  link(root,coat,b,c,.08,.063)
-  for(const [f,g,col] of [[.23,.41,white],[.5,.57,white],[.9,1,black]]){
-    link(root,col,b.clone().lerp(c,f),b.clone().lerp(c,g),.082-f*.017,.082-g*.017)
-  }
+  const upper=segment(parent,coat,.106,.08)
+  const shoulder=ball(parent,coat,0,0,0,.115,.118,.125)
+  const elbow=ball(parent,coat,0,0,0,.081,.084,.085)
+  const lower=segment(parent,coat,.08,.063)
+  const bands=[segment(parent,white,.079,.077),segment(parent,white,.074),segment(parent,black,.069)]
   const hand=new T.Group()
-  hand.position.copy(c)
-  root.add(hand)
+  parent.add(hand)
   ball(hand,black,0,0,-.045,.066,.05,.083)
   ball(hand,white,side*.022,.022,-.044,.053,.036,.055)
   ball(hand,black,-side*.055,.006,-.07,.03,.03,.05)
   for(let i=0;i<4;i++){
-    const x=(i-1.5)*.029
-    const finger=ball(hand,black,x,0,-.116,.016,.024,.044)
+    const finger=ball(hand,black,(i-1.5)*.029,0,-.116,.016,.024,.044)
     if(i<2)finger.name='wave'
   }
-  return (wave,lean)=>{
-    root.rotation.z=side*wave*1.1
-    root.rotation.x=wave*1.32
-    root.rotation.y=-side*(Math.max(0,lean*side)*.74+wave*.3)
-    hand.rotation.x=wave*.75
+  return (p,torso)=>{
+    const wave=side===1?p.wave:0
+    const inside=Math.max(0,p.lean*side)
+    const slide=Math.max(inside,p.drag)
+    const a=v(side*.205,.325,.31).applyMatrix4(torso.matrix)
+    const target=v(side*(.410+.203*slide-.038*p.tuck),.165-.112*slide+.025*p.tuck,-.245+.047*slide)
+    target.lerp(v(.45,.66,-.16),wave)
+    target.sub(a).clampLength(0,.655).add(a)
+    const b=joint(a,target,v(side,-.75,.3),.326,.337)
+    b.y=Math.max(.083,b.y)
+    shoulder.position.copy(a)
+    elbow.position.copy(b)
+    upper(a,b)
+    lower(b,target)
+    bands[0](b,target,.23,.41)
+    bands[1](b,target,.5,.57)
+    bands[2](b,target,.9,1)
+    hand.position.copy(target)
+    hand.rotation.set(1.46*wave,-side*(.12+.25*slide)-wave*.41,0,'YXZ')
     for(const f of hand.children)if(f.name==='wave'){
       f.position.z=-.116-wave*.037
       f.scale.z=.044+wave*.034
-      f.rotation.y=(f.position.x<-.03?1:-1)*wave*.32
+      f.rotation.y=(f.position.x<-.03?1:-1)*wave*.38
     }
+  }
+}
+
+function leg(parent,side){
+  const jeans=0x304462
+  const hip=v(side*.125,.22,-.162)
+  const thigh=segment(parent,jeans,.112,.091)
+  const knee=ball(parent,jeans,0,0,0,.094,.093,.1)
+  const calf=segment(parent,jeans,.091,.065)
+  const cuff=segment(parent,0x546c84,.078,.073)
+  const shoe=new T.Group()
+  parent.add(shoe)
+  // Heel is the pivot. The sole faces forward while the toes point up.
+  ball(shoe,0xe9c394,0,.052,-.038,.081,.146,.079)
+  ball(shoe,white,0,.058,-.084,.085,.156,.046)
+  ball(shoe,sole,0,.058,-.112,.079,.153,.03)
+  ball(shoe,black,0,-.012,.013,.067,.067,.053)
+  ball(shoe,0x985434,0,.062,.025,.052,.086,.025)
+  for(let j=0;j<4;j++){
+    mesh(shoe,cube,white,0,.04+j*.027,.049-j*.005,.09,.009,.009).rotation.z=side*(j%2?.14:-.14)
+  }
+  return p=>{
+    const inside=Math.max(0,side*p.lean),outside=Math.max(0,-side*p.lean)
+    const reach=inside*(1-.28*p.tuck)
+    const brake=p.drag
+    const foot=v(side*(.248+.363*reach+.132*brake-.067*p.tuck-.048*outside),
+      .144+.046*p.tuck-.052*brake+.072*reach*(1-brake),
+      -.883-.128*p.tuck+.12*reach+.047*outside+.05*brake)
+    // Keep the foot within reach, even with full tuck and full lean together.
+    foot.sub(hip).clampLength(0,.862).add(hip)
+    const bendAt=joint(hip,foot,v(side*(-.145+.035*brake-.24*reach),1,0),.43,.44)
+    thigh(hip,bendAt)
+    knee.position.copy(bendAt)
+    calf(bendAt,foot)
+    cuff(bendAt,foot,.77,.94)
+    shoe.position.copy(foot)
+    shoe.rotation.set(-.12-.43*p.tuck+.17*brake,-side*(.09+.62*reach),-side*(.12+.55*reach+.17*brake))
   }
 }
 function helmet(root,kit){
@@ -100,26 +158,13 @@ export function rider(scene,kit){
     }
   }
   ball(body,jeans,0,.228,-.119,.235,.12,.25)
-  const legs=[]
-  for(const k of [-1,1]){
-    const leg=new T.Group()
-    body.add(leg);legs.push(leg)
-    const hip=v(k*.125,.22,-.162),knee=v(k*.185,.45,-.515),foot=v(k*.181,.165,-.85)
-    link(leg,jeans,hip,knee,.112,.09)
-    ball(leg,jeans,...knee.toArray(),.093,.09,.106)
-    link(leg,jeans,knee,foot,.094,.069)
-    link(leg,0x486076,knee.clone().lerp(foot,.8),knee.clone().lerp(foot,.94),.082)
-    ball(leg,0xf5dfb6,k*.18,.179,-.886,.082,.148,.08)
-    ball(leg,white,k*.18,.202,-.93,.085,.157,.046)
-    ball(leg,sole,k*.18,.202,-.957,.079,.153,.03)
-    ball(leg,black,k*.18,.13,-.827,.059,.051,.056)
-  }
+  const legs=[leg(body,-1),leg(body,1)]
   ball(torso,coat,0,.286,.148,.265,.174,.389).rotation.x=-.19
   ball(torso,coat,0,.31,.334,.306,.179,.213)
   ball(torso,kit?0x205076:0xaa2c18,0,.337,.44,.255,.141,.129)
   ball(torso,black,0,.388,.427,.155,.143,.13)
   const head=helmet(torso,kit)
-  const arms=[arm(torso,-1,coat),arm(torso,1,coat)]
+  const arms=[arm(body,-1,coat),arm(body,1,coat)]
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=96
   const ctx=canvas.getContext('2d')
@@ -129,7 +174,7 @@ export function rider(scene,kit){
   const contact=new T.Mesh(new T.PlaneGeometry(1.34,2.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}))
   contact.rotation.x=-Math.PI/2;contact.position.y=.024
   base.add(contact)
-  return {base,pose(p,time){
+  return {base,head,pose(p,time){
     if(!(base.visible=!!p))return
     const {angle,curve}=bend(p.s)
     base.position.fromArray(point(p.s,p.x,.016))
@@ -140,12 +185,9 @@ export function rider(scene,kit){
     torso.position.y=Math.sin(time*16)*.003
     head.position.set(0,.554-.069*p.tuck+.037*p.drag,.476+.077*p.tuck)
     head.rotation.set(.02-p.tuck*.175,-p.lean*.42-curve*2,p.lean*.18)
-    arms.forEach((f,i)=>f(i?p.wave:0,p.lean))
-    legs.forEach((leg,i)=>{
-      leg.rotation.x=-p.tuck*.16+p.drag*.02
-      leg.rotation.y=(i?1:-1)*(.08*p.tuck-.22*p.drag)
-      leg.position.y=.065*p.tuck-.032*p.drag
-    })
+    torso.updateMatrix()
+    arms.forEach(move=>move(p,torso))
+    legs.forEach(move=>move(p))
   }}
 }
 

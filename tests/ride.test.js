@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {ride,step,bend,score,retry,sample} from '../src/ride.js'
+import {ride,step,bend,score,retry,sample,clamp,turns,length} from '../src/ride.js'
 import {filmFrame} from '../src/film.js'
 
 function run(tuck,day,target=0){
@@ -69,8 +69,9 @@ test('saved cut plays from a snapshot with three held crossings',()=>{
 })
 test('a later retry keeps the original shot even when Kit was far behind',()=>{
   const night=ride(run(1))
+  // Scrub speed on the verge to create a large gap despite the gentler brake.
   while(night.p.s<185){
-    const steer=(1.6-night.p.x)*.5+bend(night.p.s+1).curve*2
+    const steer=clamp((2.98-night.p.x)*.65+bend(night.p.s+1).curve*night.p.v**2*.095,-1,1)
     assert.notEqual(step(night,{drag:1,steer}),'off')
   }
   const before=filmFrame(night,22)
@@ -94,4 +95,13 @@ test('digital steering and braking on the tighter bends',()=>{
   assert.ok(r.done)
   console.log('Braking through tighter turns',r.time)
   assert.ok(r.time>=80 && r.time<=90)
+})
+test('switchbacks have room for both riders and a continuous road surface',()=>{
+  const changes=turns.slice(1).map(([,heading],i)=>heading-turns[i][1]).filter(Boolean)
+  assert.equal(changes.length,17)
+  assert.ok(changes.filter(a=>Math.abs(a)>=90).length>=3)
+  for(let s=0;s<length;s+=.25){
+    // Even the inside shoulder must advance along the track without folding.
+    assert.ok(1-3.36*Math.abs(bend(s).curve)>.7)
+  }
 })
