@@ -6,6 +6,7 @@ import {shot} from './replay.js'
 import {hill} from './hill.js'
 import {ghost} from './ghost.js'
 import {rider} from './rider.js'
+import {drift} from './drift.js'
 import {motion,spray,dust} from './motion.js'
 import {tumble} from './crash.js'
 
@@ -24,10 +25,11 @@ export function view(canvas){
   const effects=new T.Group()
   const animate=motion(cam,effects)
   const scatter=spray(scene)
+  const air=drift(scene,renderer)
   const tracks=dust(scene)
   scene.add(cam)
-  const lamp=new T.PointLight(0xffdfae,0,20,1.3)
-  scene.add(lamp)
+  const lamp=new T.SpotLight(0xffe6bf,0,29,.54,.75,1.15)
+  scene.add(lamp,lamp.target)
   function resize(){
     cam.aspect=innerWidth/innerHeight
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2550000/(innerWidth*innerHeight))))
@@ -51,7 +53,8 @@ export function view(canvas){
     kit.pose(player===kit?p:null,time,fall)
     player.head.visible=!helmet
     shadow(fall?null:rival,p,nearby)
-    lamp.position.fromArray(point(s+3,p.x,2.1))
+    lamp.position.fromArray(point(s+.22,p.x,1.32))
+    lamp.target.position.fromArray(point(s+9,p.x*.8+p.lean*.42,.26))
     let from,to,roll=0
     const vertical=cam.aspect<.82
     if(menu){
@@ -69,7 +72,8 @@ export function view(canvas){
         point(focus-4.1,-side*2.52,2.38+kick*.43)
       to=point(focus,hip.x*.78,.47+hip.y*.53)
       roll=side*(kick*.18+(opts.calm?0:.045*Math.sin(t*2.7)))
-      lamp.position.fromArray(point(focus-1,0,3))
+      lamp.position.fromArray(point(focus-3,0,3))
+      lamp.target.position.fromArray(point(focus+1,hip.x,.38))
     }else if(trackside){
       const cut=shot(p,vertical,opts.calm,verges)
       cam.fov=cut.fov
@@ -128,9 +132,10 @@ export function view(canvas){
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
-    const light=update(s,hour,cam,nearby,player,fall)
+    const light=update(s,hour,cam,nearby,player,fall,lamp)
     traffic.lights(cam,light)
-    lamp.intensity=light*15
+    lamp.intensity=light*(fall?29:39)
+    air(s,time,cam,light,!opts.calm,player)
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && (mode==='ride'||mode==='replay' && !trackside))
     scatter(s,opts.calm || impact?.vehicle!=null?null:impact)

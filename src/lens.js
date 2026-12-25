@@ -234,7 +234,7 @@ export function lens(renderer){
     uniforms.density.value=air.density
     uniforms.farClip.value=cam.far
     uniforms.daylight.value=air.daylight
-    rays.setup(size,cam,air.shadow,air.daylight)
+    rays.setup(size,cam,air.shadow,air.daylight,scene.userData.headlights,night)
     uniforms.beamPixel.value.set(1/rays.grid.width,1/rays.grid.height)
     quad.material=rays.material
     renderer.setRenderTarget(rays.grid)

@@ -32,6 +32,10 @@ During a replay, scrub the timeline to review a turn. Cyan diamonds mark near mi
 
 Choose **Rush** to bank speed for the next straight. Tap boost to spend one of three cells and reach up to 149 km/h. A clean close pass earns a cell, a slide under a truck earns one and a half, and chaining passes within five seconds adds a bonus. Dragging into a tight corner at speed also builds charge. Braking cuts a burst and crashing empties the meter. Both modes unlock tracks and keep separate times.
 
+## Lighting and tracks
+
+The Mill Road crosses a timber bridge. Copper Ridge crosses a steel arch. Frostline Pass has drifting snow and an avalanche shelter. Black Hollow has a lit tunnel and fireflies at night. Road studs and chevrons reflect the moving headlamp. Reduced motion also turns off airborne particles, the boost lens effects and camera roll.
+
 ## Personal ghost
 
 Each course and mode stores the fastest recorded finish of up to five minutes on this device. Choose **Ghost** to watch the original rider and traffic or race their cyan outline in fresh traffic. Negative gaps mean you are ahead. The ghost fades near you and has no collision shape. Older times without recordings stay on the leaderboard.

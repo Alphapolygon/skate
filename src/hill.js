@@ -63,6 +63,30 @@ function wood(){
   return new T.MeshLambertMaterial({map})
 }
 const timber=wood()
+// Retroreflective paint and recessed studs return a small amount of the
+// rider's beam. A sign around the bend stays dim until it faces the light.
+const reflector=new T.BoxGeometry()
+const tape=new T.MeshLambertMaterial()
+const source={value:new T.Vector4()},aim={value:new T.Vector3()}
+tape.onBeforeCompile=shader=>{
+  shader.uniforms.headlamp=source
+  shader.uniforms.aim=aim
+  shader.vertexShader='uniform vec4 headlamp; uniform vec3 aim; varying float returned;\n'+shader.vertexShader
+    .replace('#include <project_vertex>',`
+      #include <project_vertex>
+      vec3 path=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz-headlamp.xyz;
+      float metres=max(.25,length(path));
+      float angle=dot(path/metres,aim);
+      float falloff=smoothstep(.57,.94,angle)*(1.-smoothstep(24.,51.,metres));
+      returned=headlamp.w*falloff*smoothstep(.8,2.4,metres);
+    `)
+  shader.fragmentShader='varying float returned;\n'+shader.fragmentShader
+    .replace('#include <opaque_fragment>',`
+      float facing=max(0.,dot(normal,normalize(vViewPosition)));
+      outgoingLight+=diffuseColor.rgb*returned*(.28+1.33*facing);
+      #include <opaque_fragment>
+    `)
+}
 const mat=new T.MeshLambertMaterial({flatShading:true,side:T.DoubleSide})
 const dummy=new T.Object3D()
 function batch(parent){
@@ -77,7 +101,7 @@ function batch(parent){
   }
   function finish(){
     for(const [shape,list] of groups){
-      const material=shape===fixture?bulb:shape===crag.geometry?crag.material:
+      const material=shape===reflector?tape:shape===fixture?bulb:shape===crag.geometry?crag.material:
         shape===plank?timber:shape===grass||shape===spruce||shape===brush?foliage(shape,course.index===2):mat
       const mesh=new T.InstancedMesh(shape,material,list.length)
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
@@ -207,7 +231,7 @@ function terrain(scene,shadow){
           put(box,at(3.58,.92),'#f8deb0',.145,.14,.155,yaw)
           if(s%6===0){
             put(box,at(3.49,.918),'#24282c',.06,.101,.161,yaw)
-            put(box,at(3.483,.918),'#ff7617',.054,.067,.173,yaw)
+            put(reflector,at(3.483,.918),'#ff7617',.054,.067,.173,yaw)
           }
           for(const h of [.37,.76]){
             const a=new T.Vector3(...at(3.55,h)),b=new T.Vector3(...at(3.55,h,s+3)),delta=b.clone().sub(a)
@@ -215,10 +239,15 @@ function terrain(scene,shadow){
             put(plank,a.lerp(b,.5).toArray(),'#a87a54',.1,.145,delta.length()+.04,-bend(s+1.5).angle,0,Math.asin(delta.y/delta.length()))
           }
         }
+        if(s%9===0){
+          const x=side*2.915
+          insert(box,point(s,x,.015),'#494843',.101,.035,.119,yaw,-bankAngle(s),-Math.asin(grade(s)))
+          insert(reflector,point(s,x,.024),winter?'#ffc664':'#fff4c2',.081,.029,.125,yaw,-bankAngle(s),-Math.asin(grade(s)))
+        }
         if(!fence && s%9===0){
           put(box,at(3.28,.37),'#faf5d8',.13,.82,.14,yaw)
           put(box,at(3.28,.57),'#263231',.135,.19,.15,yaw)
-          put(box,at(3.28,.59),'#ff952e',.085,.082,.16,yaw)
+          put(reflector,at(3.28,.59),'#ff952e',.085,.082,.16,yaw)
         }
         for(let j=0;j<2;j++){
           const d=3.54+random()*4.6,t=s+random(),h=.08+random()**3*.62
@@ -273,7 +302,7 @@ function terrain(scene,shadow){
           put(box,at(3.68,.7),'#373532',.08,1.45,.08,yaw)
           const a=at(3.68,1.34), face=yaw-side*.32
           put(box,a,'#232a23',.78,.93,.08,face)
-          put(box,a,'#ffb719',.71,.86,.09,face)
+          put(reflector,a,'#ffb719',.71,.86,.09,face)
           for(const k of [-1,1]){
             put(box,[a[0]+Math.sin(face)*.06,a[1]+k*.14,a[2]+Math.cos(face)*.06],'#22282a',.19,.47,.03,face,-side*k*.72)
           }
@@ -422,7 +451,7 @@ export function hill(scene,hdr){
   scene.userData.air=air
   const illuminating=atmosphere(scene,sky,offset,hdr)
   let last,lamps
-  return (s,hour,cam,nearby,player,fall)=>{
+  return (s,hour,cam,nearby,player,fall,beam)=>{
     // Express the road and the four touch points in the same frame.
     // The projected shadows then follow bank changes without clipping.
     const anchor=fall?player.base:player.deck
@@ -489,6 +518,9 @@ export function hill(scene,hdr){
     }
     sun.target.position.copy(shadowCenter)
     sun.position.copy(shadowCenter).add(offset)
-    return lamps+(1-lamps)*enclosed*.44
+    const light=lamps+(1-lamps)*enclosed*.44
+    source.value.set(beam.position.x,beam.position.y,beam.position.z,light)
+    aim.value.subVectors(beam.target.position,beam.position).normalize()
+    return light
   }
 }

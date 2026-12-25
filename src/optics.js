@@ -14,14 +14,15 @@ export function shafts(film,perspective,compact){
   const grid=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
   const stepCount=compact?18:36
   const uniforms={depthMap:{value:film.depthTexture},shadowMapSun:{value:null},
-    toShadow:{value:new T.Matrix4()},perspective,daylight:{value:0}}
+    toShadow:{value:new T.Matrix4()},toVehicle:{value:new T.Matrix4()},lamps:{value:new T.Vector4()},perspective,daylight:{value:0}}
   const material=new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,vertexShader,
     fragmentShader:`
       #include <packing>
       uniform sampler2D depthMap,shadowMapSun;
       uniform vec4 perspective;
-      uniform mat4 toShadow;
+      uniform mat4 toShadow,toVehicle;
+      uniform vec4 lamps;
       uniform float daylight;
       varying vec2 coord;
       vec3 eyeAt(vec2 uv){
@@ -55,14 +56,40 @@ export function shafts(film,perspective,compact){
         }
         return min(.58,sum*(2.9/float(count)))*(1.-smoothstep(17.,29.,-p.z));
       }
+      // March only the visible slice of the paired headlight cones. Their
+      // local frame includes body pitch, wheelbase and banking on bends.
+      float headlights(vec3 p,float reach,float jitter){
+        if(lamps.w<=.001 || reach<.45)return 0.;
+        vec3 view=mat3(toVehicle)*normalize(p);
+        vec3 origin=toVehicle[3].xyz+vec3(0.,-lamps.y,lamps.z);
+        vec3 center=origin+vec3(0.,0.,8.);
+        float nearest=clamp(-dot(center,view),0.,reach);
+        vec3 miss=center+view*nearest;
+        if(dot(miss,miss)>106.)return 0.;
+        float start=max(0.,nearest-10.);
+        float span=min(reach,nearest+10.)-start;
+        float sum=0.;
+        const int slices=${compact?10:17};
+        for(int i=0;i<slices;i++){
+          vec3 q=origin+view*(start+(float(i)+jitter)*span/float(slices));
+          float d=clamp(-q.z,0.,18.);
+          vec2 offset=vec2(abs(q.x)-lamps.x,q.y+d*.073);
+          vec2 r=offset/(vec2(.19,.13)+vec2(.235,.108)*d);
+          float scatter=1.-smoothstep(.04,1.3,dot(r,r));
+          sum+=scatter*smoothstep(0.,.26,d)*(1.-smoothstep(8.,18.,d))/(1.+.022*d*d);
+        }
+        float phase=.17+.83*pow(max(0.,view.z),6.);
+        return min(1.,sum*(span/float(slices))*.19*phase*lamps.w);
+      }
       void main(){
         vec3 p=eyeAt(coord);
         float reach=min(length(p),44.);
         float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
         float ao=occlusion(p,jitter);
+        float car=headlights(p,reach,jitter);
         float z=sqrt(reach/44.);
         if(daylight<=0.||reach<1.){
-          gl_FragColor=vec4(0.,z,0.,ao);
+          gl_FragColor=vec4(0.,z,car,ao);
           return;
         }
         vec3 start=toShadow[3].xyz;
@@ -81,11 +108,18 @@ export function shafts(film,perspective,compact){
           light+=w*step(q.z-.00015,occluder);
           weight+=w;
         }
-        gl_FragColor=vec4(light/float(steps),z,weight/float(steps),ao);
+        gl_FragColor=vec4(max(0.,light-.14*weight)/float(steps),z,car,ao);
       }`
   })
   const downsample=compact?4:3
-  return {material,grid,setup(size,camera,shadow,daylight){
+  return {material,grid,setup(size,camera,shadow,daylight,vehicle,night){
+    uniforms.lamps.value.w=0
+    if(vehicle){
+      const {car,body,gap}=vehicle
+      uniforms.toVehicle.value.copy(body.matrixWorld).invert().multiply(camera.matrixWorld)
+      uniforms.lamps.value.set(car.lift?.905:.74,car.lift?1.72:1,car.half+.11,
+        night*(1-T.MathUtils.smoothstep(Math.abs(gap),21,33)))
+    }
     uniforms.daylight.value=daylight
     grid.setSize(Math.ceil(size.x/downsample),Math.ceil(size.y/downsample))
     uniforms.shadowMapSun.value=shadow.map.texture
@@ -116,14 +150,18 @@ export const scatterGLSL=`
       ao+=a*field.a;
       weight+=a;
       float w=spatial*(1.-smoothstep(.025,.16,dz));
+      // Behind the scattering volume, sky and distant foliage share
+      // the same foreground beam. Keep tiny gaps in pine boughs lit.
+      w=max(w,spatial*smoothstep(.35,.68,min(reach,field.g*field.g)));
       totals+=field.rb*w;
       norm+=w;
     }
     base*=1.-ao/max(.35,weight);
+    base+=vec3(.34,.284,.196)*totals.y/max(.16,norm);
     if(daylight<=0. || -eye.z<.85)return base;
     float mu=dot(normalize(viewToWorld*eye),sunDir);
     float phase=.32+min(5.2,phaseHG(mu,.63)*10.5);
-    float lit=max(0.,totals.x-.14*totals.y)/max(norm,.16);
+    float lit=totals.x/max(norm,.16);
     // Let long sunlit gaps fall away into the existing valley haze.
     float falloff=1.-.33*smoothstep(29.,94.,length(eye));
     return base+sunTint*daylight*phase*lit*reach*falloff*.154;

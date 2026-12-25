@@ -342,6 +342,7 @@ export function vehicles(scene){
   }
   function lights(cam,light){
     glow(source,cam,light)
+    scene.userData.headlights=light>.015 && Math.abs(source?.gap)<33?source:null
     beam.intensity=0
     if(source && light>0){
       const {car,body,gap}=source
