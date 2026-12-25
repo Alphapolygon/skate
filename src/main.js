@@ -1,4 +1,4 @@
-import {ride,step,bend,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
+import {ride,step,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
 import {record,sample,mounts} from './replay.js'
 import {view} from './view.js'
 import {RoadSound} from './audio.js'
@@ -26,7 +26,7 @@ const format=t=>{
   return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
 }
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
-const timesKey='mill-road.v3.times'
+const timesKey='mill-road.v4.times'
 let frames=[],playhead=0,playingCrash,verges
 let closeAction=null,bind=null
 let scores=rankTimes([read(timesKey)].flat())
@@ -129,7 +129,7 @@ function back(){
 function help(){
   dialog('How to play',
     '<p>Beat the fastest local time on The Mill Road. Both riders handle the same. Pick a line through 19 bends and watch your split times at the three gates.</p>'+
-    '<p>Tuck on straights and brake before tight turns. The verge slows you down. A hard exit sends you tumbling while the clock keeps running.</p>'+
+    '<p>Dodge SUVs. For a lifted truck, line up between the wheels and hold tuck until clear, or go wide. Brake before tight turns. A crash costs time.</p>'+
     [['Lean',key('left')+' / '+key('right'),'Left stick'],['Tuck · speed up',key('tuck'),'RT'],
       ['Drag · brake',key('drag'),'LT'],['Wave',key('wave'),'A'],['Restart run',key('retry'),'Y'],
       ['Camera',key('camera'),'X'],['Pause','Esc','Start']].map(([a,b,c])=>'<div class="row">'+a+'<span>'+c+'</span><kbd>'+b+'</kbd></div>').join(''),
@@ -211,6 +211,7 @@ function results(){
     '<div class="row">Top speed<span>'+Math.round(r.peak*3.6)+' km/h</span></div>'+
     r.splits.map((split,i)=>'<div class="row">'+gates[i].name+
     '<span>'+format(split)+'</span>'+(best?'<small>'+delta(split,best.splits[i])+'</small>':'')+'</div>').join('')+
+    '<div class="row">Truck slides<span>'+r.passes+' / 4</span></div>'+
     (r.falls?'<p>'+r.falls+' wipeout'+(r.falls===1?'':'s')+' · recovery included in your time</p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
   dialog(heading,summary,[['Run again',start,'primary'],['Watch replay',replay],['Local times',leaderboard],['Change rider',home]])
@@ -297,22 +298,9 @@ function hud(){
   text('clock',format(r.time))
   show('speed',!r.crash)
   $('speed').firstElementChild.textContent=Math.round(p.v*3.6)
-  let cue='',hint=''
-  const touch=matchMedia('(pointer:coarse)').matches
-  if(p.s<58) hint=touch?'Lean into turns · Tuck for speed':key('left')+' / '+key('right')+'  Lean     ·     '+key('tuck')+'  Tuck     ·     '+key('drag')+'  Drag'
-  else if(r.off>.1)hint='On the verge'
-  let ahead=0
-  for(let d=6;d<Math.max(31,p.v*1.6);d+=4){
-    const c=bend(p.s+d).curve
-    if(Math.abs(c)>Math.abs(ahead))ahead=c
-  }
-  if(Math.abs(ahead)>.027)cue=(p.v>23?'Brake  ·  ':'')+(ahead>0?'Sharp right ↗':'↖ Sharp left')
-  if(r.time<expiry){
-    if(cue)hint=notice
-    else cue=notice
-  }
-  if(r.crash){cue='Wipeout  /  '+Math.round(r.crash.v*3.6)+' km/h';hint='Clock running'}
-  text('hint',hint);text('cue',cue)
+  const impact=r.crash
+  const result=impact?(impact.vehicle!=null?'Collision':'Wipeout')+'  /  '+Math.round(impact.v*3.6)+' km/h':''
+  text('cue',result || (r.time<expiry?notice:''))
 }
 function simulate(elapsed){
   const active=k=>opts.toggle?latched[k]:held.has(k)
@@ -324,8 +312,7 @@ function simulate(elapsed){
     record(frames,r,hour,event)
     if(event==='crash'){
       if(!opts.mute)sound.crash()
-    }else if(event==='off')notify('Off road',.9)
-    else if(event==='split'){
+    }else if(event==='split'){
       const i=r.splits.length-1,split=r.splits[i]
       notify(gates[i].name+'  /  '+format(split)+(scores.length?'   '+delta(split,scores[0].splits[i]):''),1.85)
     }else if(event==='finish')finish()

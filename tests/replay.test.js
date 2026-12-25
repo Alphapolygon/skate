@@ -22,7 +22,7 @@ test('replay keeps the actual pose, clock and exact finish between sample ticks'
 
 test('crash playback stays at the verge until recovery and can be watched twice',()=>{
   const frames=[],r=ride()
-  Object.assign(r.p,{s:274,x:3.34,v:28})
+  Object.assign(r.p,{s:247,x:3.34,v:28})
   r.dx=4
   record(frames,r,17)
   do{

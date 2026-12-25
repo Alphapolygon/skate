@@ -1,18 +1,32 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {ride,step,bend,rankTimes,clamp,turns,length,crashSeconds,dt} from '../src/ride.js'
+import {fleet,position} from '../src/traffic.js'
 import {tumble} from '../src/crash.js'
 
+// Aim for the free lane or the centre of a raised truck. The keyboard
+// driver can only change buttons every 250 ms, with no analogue steering.
 function run(style){
   const r=ride()
+  let input
   while(!r.done && r.time<180){
     const {s,v,x,tuck,drag}=r.p
-    let severity=0
-    for(let d=0;d<.82*v;d+=3)severity=Math.max(severity,Math.abs(bend(s+d).curve))
-    const slow=style==='race' && severity>.027
-    const steer=clamp((bend(s+v*.19).curve*v*v*.275-x*2-r.dx*.4)/(5.65-tuck*.95+drag*.58),-1,1)
-    const result=step(r,{steer,tuck:style!=='coast'&&!slow?1:0,drag:slow&&v>21?1:0})
-    if(style!=='tuck')assert.ok(!['off','crash'].includes(result))
+    if(style!=='keys' || r.tick%30===0){
+      let severity=0
+      for(let d=0;d<.82*v;d+=3)severity=Math.max(severity,Math.abs(bend(s+d).curve))
+      const car=fleet.find(c=>{
+        const gap=position(c,r)-s
+        return gap>=-c.half-1 && gap<Math.max(34,1.64*(v-c.speed))
+      })
+      const under=car?.lift && style!=='coast'
+      const target=!car?0:under?car.x:-Math.sign(car.x)*(car.lift?2.36:1.28)
+      const slow=severity>.027 && !under && style!=='tuck'
+      let steer=clamp((bend(s+v*.19).curve*v*v*.275+(target-x)*3.2-r.dx*.5)/(5.65-tuck*.95+drag*.58),-1,1)
+      if(style==='keys')steer=Math.abs(steer)>.45?Math.sign(steer):0
+      input={steer,tuck:style!=='coast'&&!slow?1:0,drag:slow&&v>21?1:0}
+    }
+    const result=step(r,input)
+    if(style!=='tuck')assert.ok(!['off','crash'].includes(result),'Lost control at '+r.p.s)
   }
   assert.equal(r.splits.length,3)
   assert.equal(r.p.s,length)
@@ -21,6 +35,8 @@ function run(style){
 test('Mill Road pace and gates',()=>{
   const fast=run('race'),cruise=run('coast')
   console.log('Race',fast.time,'Peak km/h',fast.peak*3.6,'Coast',cruise.time)
+  assert.equal(fast.passes,4)
+  assert.equal(cruise.passes,0)
   assert.ok(fast.time>=60 && fast.time<72)
   assert.ok(fast.peak*3.6>=120 && fast.peak*3.6<125)
   assert.ok(cruise.time>70 && cruise.time<=90)
@@ -44,20 +60,10 @@ test('top ten local times combine both riders and exclude invalid results',()=>{
   assert.equal(scores[1].rider,'Pip')
   assert.equal(scores[9].time,73)
 })
-test('digital steering and braking on the tighter bends',()=>{
-  const r=ride()
-  let input
-  for(let i=0;i<120*95 && !r.done;i++){
-    if(i%30===0){
-      const curve=bend(r.p.s+r.p.v*.22).curve
-      const error=r.p.x+r.dx*.15-curve*r.p.v*r.p.v*.083
-      input={steer:Math.abs(error)>.48?-Math.sign(error):0,drag:Math.abs(curve)>.03 && r.p.v>20?1:0}
-    }
-    assert.ok(!['off','crash'].includes(step(r,input)))
-  }
-  assert.ok(r.done)
-  console.log('Braking through tighter turns',r.time)
-  assert.ok(r.time>=72 && r.time<=90)
+test('digital steering and braking can clear every vehicle and slide under four trucks',()=>{
+  const r=run('keys')
+  assert.equal(r.passes,4)
+  assert.ok(r.time>=60 && r.time<=90)
 })
 test('switchbacks have room for both riders and a continuous road surface',()=>{
   const changes=turns.slice(1).map(([,heading],i)=>heading-turns[i][1]).filter(Boolean)

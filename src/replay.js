@@ -3,7 +3,7 @@ import {mix,point,clamp} from './ride.js'
 // Copy at 30 Hz, keeping sub-frame timestamps for impacts, recoveries and finish.
 export function record(frames,r,hour,event){
   if(r.tick%4 && !event)return
-  frames.push({time:r.time,p:{...r.p},off:r.off,hour,crash:r.crash?{...r.crash}:null})
+  frames.push({time:r.time,p:{...r.p},off:r.off,starts:r.starts,stops:r.stops,hour,crash:r.crash?{...r.crash}:null})
 }
 
 export function sample(frames,t){
@@ -20,7 +20,7 @@ export function sample(frames,t){
   if(b.crash||Math.abs(a.p.x-b.p.x)>1)return {...a,time:t}
   const f=(t-a.time)/(b.time-a.time),p={}
   for(const k in a.p)p[k]=mix(a.p[k],b.p[k],f)
-  return {time:t,p,off:mix(a.off,b.off,f),hour:a.hour,crash:null}
+  return {time:t,p,off:mix(a.off,b.off,f),starts:a.starts,stops:a.stops,hour:a.hour,crash:null}
 }
 
 // Choose the verge once per pass so a rider on the outside line cannot

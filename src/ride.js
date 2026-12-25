@@ -1,3 +1,5 @@
+import {fleet,moveTraffic,contact,position} from './traffic.js'
+
 export const length = 1720
 export const gates = [
   {s:403, name:'Fern Gate'}, {s:925, name:'The Elbow'}, {s:1515, name:'Last Post'}
@@ -50,11 +52,27 @@ export const crashSeconds=2.35
 
 export function ride() {
   const p={s:0,x:0,v:8,lean:0,tuck:0,drag:0,wave:0}
-  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0}
+  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0,starts:{},stops:{},under:null,passes:0}
 }
 
 function recover(r){
-  Object.assign(r.p,{x:Math.sign(r.p.x)*1.15,v:8,lean:0,tuck:0,drag:0,wave:0})
+  let x=Math.sign(r.p.x)*1.15
+  // Leave enough of a run-up to steer again after a crash beside a car.
+  // Never rewind through a gate or back across an earlier vehicle.
+  const obstacle=fleet.find(car=>{
+    const gap=position(car,r)-r.p.s
+    return gap>=-car.half-.8 && gap<12
+  })
+  if(obstacle){
+    const floor=gates[r.splits.length-1]?.s??0
+    const previous=fleet[obstacle.id-1]
+    const cleared=previous?position(previous,r)+previous.half+2:0
+    const d=position(obstacle,r)
+    r.p.s=Math.min(r.p.s,Math.max(floor,cleared,d-21))
+    x=-Math.sign(obstacle.x)*(obstacle.lift?2.23:1.55)
+  }
+  r.under=null
+  Object.assign(r.p,{x,v:8,lean:0,tuck:0,drag:0,wave:0})
   r.crash=null
   r.waveEnd=-1
   r.dx=r.off=0
@@ -64,6 +82,7 @@ export function step(r,input) {
   if(r.done) return
   const p=r.p
   r.time=++r.tick*dt
+  moveTraffic(r)
   if(r.crash){
     r.crash.age=r.time-r.crash.start
     if(r.crash.age>=crashSeconds){
@@ -89,6 +108,17 @@ export function step(r,input) {
   const drift=curve*p.v*p.v*.275
   r.dx=mix(r.dx,steer-drift,dt*(9-2*p.tuck+4*p.drag))
   p.x+=dt*r.dx
+  const collision=contact(r)
+  if(collision && collision!=='clear'){
+    const side=collision.x>0?1:-1
+    if(collision.speed)r.stops={...r.stops,[collision.id]:position(collision,r)}
+    r.crash={age:0,start:r.time,v:p.v,side,lateral:Math.abs(r.dx),vehicle:collision.id,
+      origin:p.x}
+    r.under=null
+    r.falls++
+    p.v=0
+    return 'crash'
+  }
   if(Math.abs(p.x)>3.36){
     if(p.v>13 || Math.abs(r.dx)>3.15){
       r.crash={age:0,start:r.time,v:p.v,side:Math.sign(p.x),lateral:Math.abs(r.dx)}
@@ -113,6 +143,7 @@ export function step(r,input) {
     r.done=true
     return 'finish'
   }
+  if(collision==='clear')return 'clear'
 }
 
 export const riders=['Pip','Kit']

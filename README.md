@@ -19,11 +19,13 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 
 The course drops 407 m through 19 bends, including a 131° left at the Elbow and two linked switchbacks. Tuck on the opening descent for speeds above 120 km/h. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
-Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. You recover at the same distance after 2.35 seconds. The clock keeps running throughout.
+Parked SUVs, oncoming vehicles and slower downhill traffic share the road. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. The results show how many trucks you cleared underneath. The race display has no driving instructions or turn warnings.
+
+Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. You recover after 2.35 seconds. Near traffic you may restart a short distance uphill to leave room for steering. The clock keeps running throughout.
 
 The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls for tuck and drag.
 
-Fern Gate, The Elbow and Last Post give cumulative split times compared with your fastest run. The ten fastest finishes are stored in this browser, separate from records from older layouts. Only completed runs count.
+Fern Gate, The Elbow and Last Post give cumulative split times compared with your fastest run. The ten fastest finishes are stored in this browser, separate from records from older layouts. Traffic runs have their own leaderboard. Only completed runs count.
 
 Each finish starts an automatic replay with roadside, tracking and chase cameras. Choose **Skip to results** to see your peak speed, splits and rank. Select **Watch replay** for another viewing. The recording stays in memory until you start a new run, return to the title screen or close the tab. Reduced motion uses a steady chase camera in replay.
 
@@ -33,6 +35,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/hill.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
 - `src/motion.js` draws dust and debris. `src/lens.js` applies a WebGL camera effect to the game world.
+- `src/traffic.js` defines vehicle movement, collisions and truck clearances. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
 - `src/main.js` handles input, presentation and storage. `src/audio.js` synthesizes wheel, wind and impact sounds.
 - `vendor/` includes Three.js r180 (MIT) and Latin subsets of Anton, Barlow and Barlow Condensed (SIL Open Font License). License texts are included.

@@ -1,5 +1,7 @@
 import * as T from '../vendor/three.module.min.js'
-import {point,bend,clamp} from './ride.js'
+import {point,bend,clamp,mix} from './ride.js'
+import {vehicles} from './vehicles.js'
+import {fleet,position} from './traffic.js'
 import {lens} from './lens.js'
 import {shot} from './replay.js'
 import {hill} from './hill.js'
@@ -14,6 +16,7 @@ export function view(canvas){
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.035,300)
   const capture=lens(renderer)
   const update=hill(scene)
+  const traffic=vehicles(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
   const mount=new T.Vector3()
   let impact,simulateFall
@@ -34,6 +37,7 @@ export function view(canvas){
   return function draw({mode,r,time,opts,hour,verges}){
     const menu=mode==='menu'
     const p=r.p,s=p.s
+    const nearby=traffic(r)
     if(impact?.start!==r.crash?.start || (r.crash && r.crash.age<impact.age)){
       simulateFall=r.crash?tumble(r.crash):null
     }
@@ -58,7 +62,8 @@ export function view(canvas){
       const kick=opts.calm?0:Math.exp(-4*t)
       const side=impact.side
       cam.fov=(vertical?83:59)+kick*12
-      from=point(focus-3.1,-side*1.15,1.48+kick*.43)
+      from=impact.vehicle==null?point(focus-3.1,-side*1.15,1.48+kick*.43):
+        point(focus-4.1,-side*2.52,2.38+kick*.43)
       to=point(focus,hip.x*.78,.47+hip.y*.53)
       roll=side*(kick*.18+(opts.calm?0:.045*Math.sin(t*2.7)))
       lamp.position.fromArray(point(focus-1,0,3))
@@ -88,6 +93,25 @@ export function view(canvas){
       to=point(s+ahead,p.x*.61,(high?.1:.34))
       roll=still?0:p.lean*.044+bend(s).curve*.78
     }
+    if(!helmet && !fall && !menu && nearby){
+      // A low lens fits through the wheel gap. Blend the chase camera down
+      // on approach and leave it low until the rear axle clears the lens.
+      const {car,gap}=nearby
+      if(car.lift && Math.abs(p.x-car.x)<1.76){
+        const blend=mode==='replay'?1:
+          (1-T.MathUtils.smoothstep(Math.abs(gap+2),6,17))*
+          (1-T.MathUtils.smoothstep(Math.abs(p.x-car.x),.74,1.76))
+        const low=point(s-2.85,car.x,.56),aim=point(s+1,p.x,.36)
+        from=from.map((q,i)=>mix(q,low[i],blend))
+        to=to.map((q,i)=>mix(q,aim[i],blend))
+        cam.fov=mix(cam.fov,vertical?82:59,blend)
+      }else if(mode==='replay' && Math.abs(gap)<car.half+7){
+        const side=car.lift?Math.sign(p.x):-Math.sign(car.x)
+        from=point(s-3.4,side*2.65,1.43)
+        to=point(s,p.x,.45)
+        cam.fov=vertical?76:49
+      }
+    }
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
@@ -95,7 +119,7 @@ export function view(canvas){
     lamp.intensity=light*26
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && mode==='ride')
-    scatter(s,opts.calm?null:impact)
+    scatter(s,opts.calm || impact?.vehicle!=null?null:impact)
     tracks(player.contacts,r.time,cam,!menu && !opts.calm)
     capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm)
   }

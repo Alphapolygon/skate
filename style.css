@@ -42,7 +42,7 @@ h2{font-size:clamp(32px,5vh,52px);line-height:1.14;margin:10px 0 18px;transform:
 #panel p{font-size:17px;line-height:1.38;color:#d9e3da;margin:12px 0 17px}
 #panel .primary{width:100%;margin:24px auto 8px;font-size:23px}
 .close{position:absolute;right:16px;top:16px;font-size:25px;background:#ffffff12;width:35px;height:35px}
-.row,.secondary,#cue,#hint,#clock{font:18px Cond;text-transform:uppercase;letter-spacing:.045em}
+.row,.secondary,#cue,#clock{font:18px Cond;text-transform:uppercase;letter-spacing:.045em}
 .row,.secondary{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #fff2}
 .secondary{width:100%;justify-content:center;padding:13px 0}
 .secondary:hover{color:var(--accent);background:#fff1}
@@ -59,31 +59,27 @@ input{accent-color:var(--accent);width:18px;height:18px}
 #clock{right:var(--pad)}
 #speed{left:var(--pad);font:20px Cond;color:var(--accent);transform:skew(-9deg)}
 #speed strong{color:white;font-size:clamp(48px,8vh,84px);line-height:1}
-#cue,#hint{position:absolute;left:50%;transform:translateX(-50%);background:var(--ink);padding:9px 16px;text-align:center;max-width:92vw;width:max-content}
+#cue{position:absolute;left:50%;transform:translateX(-50%);background:var(--ink);padding:9px 16px;text-align:center;max-width:92vw;width:max-content}
 #cue{top:16%;font-size:clamp(20px,3.3vh,36px);color:var(--accent)}
-#hint{bottom:5vh}
-#hint:empty,#cue:empty{display:none}
+#cue:empty{display:none}
 #touch{display:none}
 @media (pointer:coarse){
  #touch{display:flex;position:absolute;left:3%;right:3%;bottom:4%;gap:8px}
  #touch button{width:clamp(47px,9vw,74px);height:56px;pointer-events:auto;font:18px Cond;text-transform:uppercase;border-radius:12px}
  #touch button:nth-child(3){margin-left:auto}
- #hint,#speed,#clock{bottom:calc(4% + 66px)}
- #hint{bottom:calc(4% + 125px)}
+ #speed,#clock{bottom:calc(4% + 66px)}
 }
 @media(max-width:850px){
  #course,#stage,.plain{gap:7px;font-size:16px}
  #course svg{width:33px}
  .tools{gap:6px}.tools button{width:36px;height:36px}
  #progress{width:80%;left:10%;top:calc(4.7vh + 55px)}
- #hint{font-size:15px;max-width:60vw}
  #panel{padding:22px}
  #cue{top:calc(4.7vh + 78px)}
 }
 @media(max-height:520px){
  #progress{width:26%;left:30%;top:calc(4.7vh + 16px)}
  #cue{top:calc(4.7vh + 42px);font-size:16px}
- #hint{bottom:4%;font-size:13px}
  #speed strong{font-size:36px}
  #clock{font-size:21px}
  .tools button{width:33px;height:33px}
@@ -92,7 +88,6 @@ input{accent-color:var(--accent);width:18px;height:18px}
  #stage{font-size:14px}
 }
 @media(max-width:550px) and (pointer:fine){
- #hint{bottom:14%}
 }
 @media(max-aspect-ratio: 82/100){
  #menu{top:18%;transform:none;left:10vw}

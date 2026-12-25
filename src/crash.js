@@ -11,10 +11,11 @@ export function tumble(impact){
   const nodes=[],links=[]
   const side=impact.side
   const speed=clamp(impact.v,5,14)
-  const kick=1.5+impact.lateral*.22
+  const car=impact.vehicle!=null
+  const kick=(car?4:1.5)+impact.lateral*.22
   function node(x,y,z,radius,mass,extra=0){
-    const p=vec(side*3.06+x,y,z)
-    const velocity=vec(-side*kick+x*2,3.8+z*4.8+side*x*5+extra,-speed*.84-y*4+side*x*2)
+    const p=vec((impact.origin??side*3.06)+x,y,z)
+    const velocity=vec(-side*kick+x*2,3.8+z*4.8+side*x*5+extra,(car?5:-speed*.84)-y*4+side*x*2)
     const n={p,last:p.clone().addScaledVector(velocity,-dt),radius,weight:1/mass}
     nodes.push(n)
     return n
@@ -104,7 +105,8 @@ export function tumble(impact){
     const spin=Math.min(1,t/.91)
     const boardRotation=new T.Euler(-Math.PI*2*spin,side*4.2*(1-Math.exp(-2*t)),-side*Math.PI*2*spin)
     const height=4*spin*(1-spin)*1.12+.18*Math.abs(Math.sin(t*13))*Math.max(0,1-t/1.6)
-    const boardPosition=vec(side*(2.85-5*(1-Math.exp(-2.2*t))),height,-speed*1.08*(1-Math.exp(-1.53*t)))
+    const boardPosition=vec(car?clamp(impact.origin-side*3.2*t,-3.1,3.1):side*(2.85-5*(1-Math.exp(-2.2*t))),
+      height,(car?6:-speed*1.08)*(1-Math.exp(-1.53*t)))
     return {hip,position,rotation,joints,boardRotation,boardPosition}
   }
 }
