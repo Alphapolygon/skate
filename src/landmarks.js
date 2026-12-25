@@ -9,6 +9,15 @@ export const structures=[
   {kind:'snow',start:743,end:851,bay:6,cover:.57,light:0xbbdcff},
   {kind:'tunnel',start:1056,end:1188,bay:6,cover:.84,light:0xff8034}
 ]
+// The steel arch has no roof. Give drops already on the lens a little
+// longer to run off the glass than water passing under the wheels.
+export function rainExposure(s,glass=false){
+  const span=structures[course.index]
+  if(span.kind==='ridge')return 1
+  const depth=glass?Math.min(s-span.start,span.end-s+17):Math.min(s-span.start,span.end-s)
+  return 1-T.MathUtils.smoothstep(depth,glass?0:-1,glass?18:4)
+}
+
 // The audible bridge seams, road shader and helmet mount share a pitch.
 export const spacing=span=>span.bay*(span.kind==='ridge'?4:2)
 export function seam(s){

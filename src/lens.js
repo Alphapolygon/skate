@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js'
 
+import {lensDrops} from './drops.js'
 import {aperturePass} from './aperture.js'
 import {shafts,scatterGLSL,lightMeter} from './optics.js'
 
@@ -86,6 +87,7 @@ export function lens(renderer){
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
     bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
     gain,adapt,seed:{value:0},night:{value:0}}
+  const drops=lensDrops(screen,uniforms.frame,uniforms.resolution,uniforms.night)
   const aperture=aperturePass(hdr,compact,uniforms.resolution,grade,uniforms.seed,uniforms.night)
   uniforms.optics=aperture.optics
   const shader=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,
@@ -276,7 +278,7 @@ export function lens(renderer){
   })
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),shader)
   screen.add(quad)
-  return (scene,cam,t,speed,night,still,rush,boost,focus,prepare,quality=2,helmet=false,view)=>{
+  return (scene,cam,t,speed,night,still,rush,boost,focus,prepare,quality=2,helmet=false,view,water)=>{
     renderer.getDrawingBufferSize(size)
     film.setSize(size.x,size.y)
     const p=cam.projectionMatrix.elements
@@ -342,12 +344,16 @@ export function lens(renderer){
     renderer.setRenderTarget(bloom)
     renderer.render(screen,camera)
     quad.material=shader
-    if(focus)aperture.begin(renderer,cam,focus)
-    else{
-      uniforms.optics.value.x=0
-      renderer.setRenderTarget(null)
-    }
+    if(focus){
+      aperture.begin(renderer,cam,focus)
+      renderer.render(screen,camera)
+      aperture.prepareComposite(renderer,screen,quad,camera)
+    }else uniforms.optics.value.x=0
+    // Draw the transparent beads over the last opaque quad only. This
+    // works for both normal gameplay and the focused replay composite.
+    renderer.setRenderTarget(null)
+    drops(t,water)
     renderer.render(screen,camera)
-    if(focus)aperture.finish(renderer,screen,quad,camera)
+    drops(t,null)
   }
 }

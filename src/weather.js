@@ -125,6 +125,21 @@ function drainage(){
   return tex
 }
 const moisture=drainage()
+// Read the same two drainage layers under the wheels as the road shader.
+function pool(u,v){
+  const {width:w,height:h,data}=moisture.image
+  const x=(u-Math.floor(u))*w-.5,y=(v-Math.floor(v))*h-.5
+  const i=Math.floor(x),j=Math.floor(y)
+  const left=(i+w)%w,right=(i+1)%w,a=((j+h)%h)*w,b=((j+1)%h)*w
+  const mix=T.MathUtils.lerp
+  return mix(mix(data[a+left],data[a+right],x-i),mix(data[b+left],data[b+right],x-i),y-j)/255
+}
+export function waterDepth(s,x,raining=true){
+  const u=x/6+.5,v=s/6*.107
+  const level=.74*pool(u,v)+.26*pool(u*1.7+.23,v*.58+.23)-.045*(1-Math.abs(x/3))
+  return raining?T.MathUtils.smoothstep(level,.31,.59):T.MathUtils.smoothstep(level,.573,.632)
+}
+
 export function pavement(map,dry,shadow){
   const m=new T.MeshStandardMaterial({map,color:0xcac8c7,normalMap:aggregate(map.image),normalScale:new T.Vector2(.19,.19)})
   m.onBeforeCompile=shader=>{

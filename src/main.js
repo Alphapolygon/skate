@@ -438,7 +438,7 @@ function playback(elapsed){
   const options={...opts,camera,rider:watching?personal().rider:opts.rider}
   const pass=inserts.find(c=>c.start<=playhead && playhead<c.end)
   const surface=draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,weather:pose.weather,verges,pass,rate,frames})
-  sound.update(!audible||pose.crash?null:pose,surface,rate)
+  sound.update(audible?pose:null,surface,rate)
   if(playhead>=r.time && rate>0)results()
 }
 function results(){
@@ -656,7 +656,7 @@ function frame(now){
   else{
     const ghost=mode==='ride' && rival && r.time<rival.time?sample(rival.frames,r.time):null
     const surface=draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,weather,rival:ghost,frames:mode==='menu'?null:frames})
-    if(mode==='ride')sound.update(opts.mute||r.crash?null:r,surface)
+    if(mode==='ride')sound.update(opts.mute?null:r,surface)
   }
   requestAnimationFrame(frame)
 }

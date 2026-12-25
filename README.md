@@ -4,7 +4,7 @@
 
 Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Each page load starts with device time and clear skies. Select the title-screen clock or **Settings → Time & weather** to preview the lighting and hold it at a specific minute for this session. Choose **Device time** to follow the clock again. The sky, shadows and automatic headlamp follow your selection. The fictional valley has sunrise at 05:45 and sunset at 19:30 local time. No location access is needed. The replay uses the time and weather recorded during the run.
 
-Choose **Clear**, **Overcast**, **Foggy** or **Rain** in the same preview. You can also change the weather while paused. Fog and rain switch on driving lights. Rain darkens the asphalt, brings out reflections in low spots and throws spray behind nearby vehicles. Covered roads stay drier. Reduced motion keeps the wet surface but hides moving drops and spray. Weather affects visibility, with the same handling and scoring in every preset.
+Choose **Clear**, **Overcast**, **Foggy** or **Rain** in the same preview. You can also change the weather while paused. Fog and rain switch on driving lights. Rain darkens the asphalt, brings out reflections in low spots and throws spray behind nearby vehicles. Covered roads stay drier. Beads on the lens slide down at low speed and sweep outward as you accelerate. Reduced motion keeps the wet surface and audio but hides moving drops and spray. Weather affects visibility, with the same handling and scoring in every preset.
 
 ## Play
 
@@ -65,6 +65,8 @@ Mill Creek’s covered timber bridge, Copper Ridge’s steel viaduct, the open-s
 
 Tuck on straights for top speed. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
+In rain, listen for a stereo patter above the hiss of the wheels. Braking and deeper water make the hiss louder. Passing under a roof muffles the rain, and crossing a leftover puddle can splash even after the skies clear.
+
 During hard turns and braking, planted shoes and slide gloves leave faint streaks on the asphalt. Keeping a glove pressed down at speed for about a third of a second can strike sparks from its steel palm puck. The steel pucks rasp against the road and the soles make a lower scuff. Speed, braking and lean change the sound on each side. Replays reconstruct the marks and sparks when you scrub backward. Scraping audio follows playback speed and fades out while you scrub. Reduced motion keeps the marks and disables sparks.
 
 Each run shuffles the order, positions, speeds and directions of 18 moving vehicles. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
@@ -106,7 +108,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/pose.js` shares the rider's joint positions, road alignment and vehicle dimensions with `src/contact.js`. Collision checks use the moving limbs, helmet, torso and board wheels against individual tyres and panels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
-- `src/main.js` handles presentation and storage. `src/input.js` handles touch and controller feedback. `src/transport.js` handles playback controls. `src/audio.js` mixes wheel, wind, traffic and impact sounds. `src/scrape.js` synthesizes the steel and rubber contact sounds.
+- `src/main.js` handles presentation and storage. `src/input.js` handles touch and controller feedback. `src/transport.js` handles playback controls. `src/drops.js` refracts the scene through lens droplets. `src/audio.js` mixes rain, wet and dry wheels, wind, traffic and impact sounds. `src/scrape.js` synthesizes the steel and rubber contact sounds.
 - `vendor/` includes Three.js r180 (MIT) and Latin subsets of Anton, Barlow and Barlow Condensed (SIL Open Font License). License texts are included.
 
 The design document and music video were references only. No video, soundtrack or source frames are bundled.

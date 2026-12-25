@@ -10,7 +10,8 @@ import {hill} from './hill.js'
 import {ghost} from './ghost.js'
 import {rider} from './rider.js'
 import {drift,rainfall} from './drift.js'
-import {seam} from './landmarks.js'
+import {waterDepth} from './weather.js'
+import {seam,rainExposure} from './landmarks.js'
 import {motion,spray,dust} from './motion.js'
 import {slides} from './slides.js'
 import {tumble} from './crash.js'
@@ -44,7 +45,7 @@ export function view(canvas){
   const lamp=new T.SpotLight(0xffe6bf,0,29,.54,.75,1.15)
   scene.add(lamp,lamp.target)
   scene.traverse(obj=>{if(obj.isLight)obj.layers.enable(2)})
-  let quality=2
+  let quality=2,shadowTime,shadowS,shadowHour
   function resize(){
     cam.aspect=innerWidth/innerHeight
     renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.6,2][quality],Math.sqrt([920000,1560000,2550000,4100000][quality]/(innerWidth*innerHeight))))
@@ -166,6 +167,19 @@ export function view(canvas){
     cam.updateProjectionMatrix()
     const wet=weather==='Rain'
     const light=update(s,hour,cam,nearby,player,fall,lamp,weather)
+    // The diffuse sky casts a weak shadow in rain. Trackside cameras can
+    // reuse it for at most 16 ms of the recording and 23 cm of travel.
+    // Headlights and the road's contact shadows still follow every frame.
+    const skyShadow=scene.userData.air.shadow
+    const reuse=trackside && wet && quality===2
+    skyShadow.autoUpdate=!reuse
+    skyShadow.needsUpdate=!reuse || shadowTime==null || hour!==shadowHour ||
+      time<shadowTime || time-shadowTime>.016 || Math.abs(s-shadowS)>.23
+    if(skyShadow.needsUpdate){
+      shadowTime=reuse?time:null
+      shadowS=s
+      shadowHour=hour
+    }
     traffic.lights(cam,light,quality)
     lamp.intensity=light*(fall?29:39)
     air(s,time,cam,light,!opts.calm && !wet,player,nearby)
@@ -175,6 +189,11 @@ export function view(canvas){
     const debris=opts.calm || impact?.vehicle!=null?null:impact
     scatter(s,prepare?{age:.22,v:p.v,side:1}:debris)
     const surface=scuffs.update(frames,r,opts.calm)
+    if(surface){
+      const outside=rainExposure(s)
+      if(wet)surface.rain=outside
+      surface.water=waterDepth(s,p.x,wet)*(wet?1:outside)
+    }
     tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm,wet,nearby)
     if(trackside){
       cam.updateMatrixWorld()
@@ -198,7 +217,12 @@ export function view(canvas){
       if(root.visible && root.matrixWorldAutoUpdate)root.updateMatrixWorld()
     }
     if(!prepare)probe(s,time,quality,!helmet || !!nearby)
-    capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare,quality,helmet,fall||menu||trackside?null:mode+opts.camera)
+    const onboard=!menu && !trackside && !fall
+    const glass=wet && !opts.calm?{
+      amount:rainExposure(s,true)*(onboard?1:.62),
+      distance:onboard?s:0,speed:onboard?clamp(p.v/34,0,1):0,lean:onboard?p.lean:0
+    }:null
+    capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare,quality,helmet,onboard?mode+opts.camera:null,glass)
     return surface
   }
 }

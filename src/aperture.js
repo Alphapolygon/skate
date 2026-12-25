@@ -106,13 +106,11 @@ export function aperturePass(hdr,compact,resolution,grade,seed,night){
       soft.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))
       renderer.setRenderTarget(frame)
     },
-    finish(renderer,screen,quad,camera){
+    prepareComposite(renderer,screen,quad,camera){
       quad.material=gather
       renderer.setRenderTarget(soft)
       renderer.render(screen,camera)
       quad.material=composite
-      renderer.setRenderTarget(null)
-      renderer.render(screen,camera)
     }
   }
 }
