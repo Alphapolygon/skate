@@ -3,6 +3,7 @@ import {point,bend,clamp,mix} from './ride.js'
 import {reflections} from './reflections.js'
 import {vehicles} from './vehicles.js'
 import {lens} from './lens.js'
+import {mobileBudget} from './budget.js'
 import {shot} from './replay.js'
 import {cloth} from './apparel.js'
 import {breeze,windWake} from './woods.js'
@@ -47,23 +48,34 @@ export function view(canvas){
   const lamp=new T.SpotLight(0xffe6bf,0,29,.54,.75,1.15)
   scene.add(lamp,lamp.target)
   scene.traverse(obj=>{if(obj.isLight)obj.layers.enable(2)})
-  let quality=2,shadowTime,shadowS,shadowHour
+  const mobile=matchMedia('(pointer:coarse)').matches
+  const budget=mobileBudget()
+  let quality=2,scale=1,shadowTime,shadowS,shadowHour,shadowWeather
   function resize(){
     cam.aspect=innerWidth/innerHeight
-    renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.6,2][quality],Math.sqrt([920000,1560000,2550000,4100000][quality]/(innerWidth*innerHeight))))
-    renderer.setSize(innerWidth,innerHeight,false)
+    const limit=Math.sqrt([920000,1560000,2550000,4100000][quality]/(innerWidth*innerHeight))
+    const density=Math.min(devicePixelRatio,[1,1.25,1.6,2][quality],limit)
+    // Round the ratio before Three floors both pixel dimensions (1.25 × .72).
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,Math.round(density*scale*1e6)/1e6)
   }
   window.addEventListener('resize',resize)
   resize()
-  return function draw({mode,r,time,opts,hour,weather='Clear',verges,pass,rival,frames,rate=1}){
-    if(opts.quality!==quality){quality=opts.quality;resize()}
+  return function draw({mode,r,time,elapsed,opts,hour,weather='Clear',verges,pass,rival,frames,rate=1}){
+    const adaptive=mobile && opts.quality===1
+    const ratio=adaptive?budget(mode==='ride'?elapsed:0):1
+    const next=mode==='ride'||mode==='pause'?ratio:1
+    if(opts.quality!==quality || next!==scale){
+      quality=opts.quality
+      scale=next
+      resize()
+    }
     breeze.value=opts.calm?0:time
     const menu=mode==='menu',prepare=mode==='prepare'
     const p=r.p,s=p.s
     const impacts=(r.falls||0)-(r.crash?.age<.17 ? 1 : 0)
     const wear=clamp(impacts*.62,0,1)
     cloth.value.set(time,opts.calm||r.crash?0:clamp(p.v/31,0,1),wear)
-    const nearby=traffic.place(r,opts.calm?0:rate)
+    const nearby=traffic.place(r,opts.calm?0:rate,mobile && quality<=1 && mode!=='replay')
     if(impact?.start!==r.crash?.start || (r.crash && r.crash.age<impact.age)){
       simulateFall=r.crash?tumble(r.crash,r):null
     }
@@ -173,19 +185,27 @@ export function view(canvas){
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
     const wet=weather==='Rain'
-    const light=update(s,hour,cam,nearby,player,fall,lamp,weather)
-    // The diffuse sky casts a weak shadow in rain. Trackside cameras can
-    // reuse it for at most 16 ms of the recording and 23 cm of travel.
-    // Headlights and the road's contact shadows still follow every frame.
+    const light=update(s,hour,cam,nearby,player,fall,lamp,weather,mobile && quality<=1)
+    // Upload checkpoint banners before the first one enters the frustum.
+    if(prepare)scene.traverse(obj=>{
+      if(obj.material?.isMeshBasicMaterial && obj.material.map?.isCanvasTexture){
+        renderer.initTexture(obj.material.map)
+      }
+    })
+    // Reuse only the weak cloud shadow or the stationary menu view.
+    // Direct sunlight in a run, headlights and contacts still move every frame.
     const skyShadow=scene.userData.air.shadow
-    const reuse=trackside && wet && quality===2
+    const diffuse=mobile && quality<=1 && (menu || weather!=='Clear')
+    const reuse=diffuse || (trackside && wet && quality===2)
     skyShadow.autoUpdate=!reuse
-    skyShadow.needsUpdate=!reuse || shadowTime==null || hour!==shadowHour ||
-      time<shadowTime || time-shadowTime>.016 || Math.abs(s-shadowS)>.23
+    skyShadow.needsUpdate=skyShadow.needsUpdate || !reuse || shadowTime==null ||
+      hour!==shadowHour || weather!==shadowWeather || time<shadowTime ||
+      time-shadowTime>(diffuse?.03:.016) || Math.abs(s-shadowS)>(diffuse?.66:.23)
     if(skyShadow.needsUpdate){
       shadowTime=reuse?time:null
       shadowS=s
       shadowHour=hour
+      shadowWeather=weather
     }
     traffic.lights(cam,light,quality)
     lamp.intensity=light*(fall?29:39)

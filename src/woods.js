@@ -125,7 +125,7 @@ function outline(canvas){
     limits[band+1]=Math.max(limits[band+1],edge)
   }
   // The depth pass needs only coverage. Keep the same source alpha,
-  // anisotropy and mip chain while sampling a quarter of the bytes.
+  // including its mip chain, while sampling a quarter of the bytes.
   const alpha=new Uint8Array(w*h)
   for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3]
   const mask=new T.DataTexture(alpha,w,h,T.RedFormat)
@@ -202,7 +202,18 @@ export function foliage(shape,winter){
     const flex=shape===grass?.104:shape===brush?.061:winter?.023:.035
     if(shape===spruce||shape===alder){
       const {limits,mask}=outline(map.image)
+      leaves.setCompact=compact=>{
+        const taps=compact?2:4
+        if(map.anisotropy===taps)return
+        map.anisotropy=taps
+        mask.anisotropy=compact?1:4
+        map.needsUpdate=mask.needsUpdate=true
+      }
       leaves.crown=crossing(3,limits)
+      // Cover the same alpha silhouette with half as many vertical bands.
+      const wide=limits.filter((_,i)=>i%2===0).map((w,j)=>
+        Math.max(w,limits[2*j-1]??0,limits[2*j+1]??0))
+      leaves.compactCrown=crossing(3,wide)
       leaves.windShadow=new T.MeshDepthMaterial({map,alphaTest:.39,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
       leaves.windShadow.onBeforeCompile=shader=>{
         sway(shader,flex)

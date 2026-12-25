@@ -85,7 +85,7 @@ export function lens(renderer){
   let previousTime,previousView,previousCloud
   const uniforms={
     reprojection:{value:new T.Matrix4()},shutter:{value:0},skew:{value:0},rim:{value:0},
-    solar,bounceMap:{value:rays.grid.textures[1]},beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},mist:{value:1},daylight,
+    solar,hasBounce:{value:false},bounceMap:{value:rays.grid.textures[1]},beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},mist:{value:1},daylight,
     viewToWorld:{value:new T.Matrix3()},airTint:{value:new T.Color()},sunTint:{value:new T.Color()},
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
     bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
@@ -344,6 +344,7 @@ export function lens(renderer){
     uniforms.farClip.value=cam.far
     uniforms.daylight.value=air.daylight
     uniforms.mist.value=air.scatter
+    uniforms.hasBounce.value=quality>=2
     rays.setup(size,cam,air.shadow,air.direct,scene.userData.headlights,night,quality)
     uniforms.beamPixel.value.set(1/rays.grid.width,1/rays.grid.height)
     quad.material=rays.material

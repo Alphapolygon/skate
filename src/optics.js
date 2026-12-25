@@ -157,6 +157,7 @@ export function shafts(film,perspective,compact){
 // silhouettes must stay solid even if the next pixel sees open sky.
 export const scatterGLSL=`
   uniform sampler2D beams,bounceMap;
+  uniform bool hasBounce;
   uniform float mist;
   uniform float daylight;
   uniform vec2 beamPixel;
@@ -176,7 +177,7 @@ export const scatterGLSL=`
       float spatial=1./(1.+dot(offset,offset));
       float a=spatial*(1.-smoothstep(.002,.007+.065*reach,dz));
       ao+=a*field.a;
-      if(x==0||y==0){
+      if(hasBounce && (x==0||y==0)){
         fill+=a*textureLod(bounceMap,uv+offset*beamPixel,0.).rgb;
         fillWeight+=a;
       }
@@ -189,7 +190,7 @@ export const scatterGLSL=`
       norm+=w;
     }
     base*=1.-ao/max(.35,weight);
-    base+=fill*min(vec3(.45),sqrt(max(base,0.))+.019)*.41/max(.5,fillWeight);
+    if(hasBounce)base+=fill*min(vec3(.45),sqrt(max(base,0.))+.019)*.41/max(.5,fillWeight);
     base+=vec3(.34,.284,.196)*totals.y/max(.16,norm);
     if(daylight<=0. || mist<=0. || -eye.z<.85)return base;
     float mu=dot(normalize(viewToWorld*eye),sunDir);

@@ -37,9 +37,9 @@ export function fabric(color,denim=false){
 
 // Start with a closed unit cylinder. Each row describes an elliptical
 // cross-section, its centre, and the strength of the gathered fabric.
-function tailor(section,folds=0,power=1){
+function tailor(section,folds=0,power=1,rows=36){
   const round=u=>Math.sign(u)*Math.abs(u)**power
-  const g=new T.CylinderGeometry(1,1,1,32,36)
+  const g=new T.CylinderGeometry(1,1,1,32,rows)
   const p=g.attributes.position
   for(let i=0;i<p.count;i++){
     const t=p.getY(i)+.5,x=p.getX(i),z=p.getZ(i)
@@ -115,11 +115,13 @@ export function jacket(parent,coat){
 
 export function sneaker(shoe,side){
   function layer(color,profile){
+    // The shoe has straight sections between profile points, unlike a
+    // pleated sleeve. Keep each contour and a midpoint for smooth normals.
     const geometry=tailor(t=>{
       const i=Math.min(profile.length-2,Math.floor(t*(profile.length-1)))
       const [y,w,back,front]=profile[i].map((v,k)=>T.MathUtils.lerp(v,profile[i+1][k],t*(profile.length-1)-i))
       return [w,(front-back)*.5,y,(front+back)*.5]
-    },0,.46) // Flatten the sole and sides like moulded rubber.
+    },0,.46,2*(profile.length-1))
     const m=new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.72}))
     m.receiveShadow=m.castShadow=true
     shoe.add(m)

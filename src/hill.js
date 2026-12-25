@@ -11,6 +11,7 @@ function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294
 const pick=a=>a[Math.floor(random()*a.length)]
 const box=new T.BoxGeometry(), rock=new T.DodecahedronGeometry(1)
 const trunk=new T.CylinderGeometry(.49,1,1,8),barkMat=bark()
+const slimTrunk=new T.CylinderGeometry(.49,1,1,6,1,true)
 // Eroded sandstone columns. Warp a rounded profile in layers, with an
 // unbroken grain pattern around the circumference and darker seams.
 function sandstone(){
@@ -109,9 +110,19 @@ function batch(parent){
       const material=shape===reflector?tape:shape===fixture?bulb:shape===crag.geometry?crag.material:
         shape===trunk?barkMat:shape===plank?timber:
         shape===grass||shape===spruce||shape===alder||shape===brush?foliage(shape,course.index===2):mat
+      // Keep the larger stones at the front of the same instance buffer.
+      // A smaller draw count can then drop sub-pixel gravel without uploads.
+      if(shape===rock)list.sort((a,b)=>b[0].getMaxScaleOnAxis()-a[0].getMaxScaleOnAxis())
       const mesh=new T.InstancedMesh(material.crown??shape,material,list.length)
+      if(shape===rock){
+        mesh.stoneCounts=[0,.09,.26,.56].map(min=>list.filter(([m])=>m.getMaxScaleOnAxis()>=min).length)
+      }
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
+      // Bounds must include the complete batch even if it first appears far away.
+      if(shape===rock)mesh.computeBoundingSphere()
       mesh.castShadow=shape!==fixture && shape!==grass && shape!==brush
+      // Fill opaque depth before shading the overlapping cutout branches.
+      if(material.alphaTest>0)mesh.renderOrder=1
       if(material.windShadow)mesh.customDepthMaterial=material.windShadow
       mesh.receiveShadow=true
       parent.add(mesh)
@@ -390,6 +401,8 @@ function terrain(scene,shadow){
       }
     }
     finish()
+    chunk.stones=group.children.find(obj=>obj.geometry===rock)
+    chunk.trees=group.children.filter(obj=>obj.geometry===trunk || obj.material.crown)
     chunk.understory=group.children.filter(obj=>obj.geometry===grass || obj.geometry===brush)
   }
   return {chunks,survey}
@@ -539,7 +552,7 @@ export function hill(scene,hdr,scuffs){
   const offset=moon.clone().multiplyScalar(120)
   const right=new T.Vector3(0,1,0).cross(offset).normalize()
   const up=offset.clone().cross(right).normalize()
-  const texel=2*radius/size
+  let texel=2*radius/size
   const shadowCenter=new T.Vector3()
   const ambient=new T.HemisphereLight(),coolSky=new T.Color(0x9abce3)
   scene.add(sun,sun.target,ambient)
@@ -563,7 +576,14 @@ export function hill(scene,hdr,scuffs){
   const illuminating=atmosphere(scene,sky,offset,hdr)
   sky.traverse(obj=>obj.layers.enable(2))
   let last,climate,lamps,haze
-  return (s,hour,cam,nearby,player,fall,beam,weather)=>{
+  return (s,hour,cam,nearby,player,fall,beam,weather,mobileDetail=false)=>{
+    const pixels=mobileDetail?1536:size
+    if(sun.shadow.mapSize.x!==pixels){
+      sun.shadow.mapSize.set(pixels,pixels)
+      sun.shadow.map?.setSize(pixels,pixels)
+      sun.shadow.needsUpdate=true
+      texel=2*radius/pixels
+    }
     // Express the road and the four touch points in the same frame.
     // The projected shadows then follow bank changes without clipping.
     const anchor=fall?player.base:player.deck
@@ -586,7 +606,20 @@ export function hill(scene,hdr,scuffs){
     for(const c of chunks){
       c.group.visible=c.start>s-126 && c.start<s+172
       if(!c.group.visible)continue
-      const detailed=Math.abs(c.start+16-s)<119
+      const distance=Math.abs(c.start+16-s)
+      const detailed=distance<119
+      if(c.stones){
+        const level=!mobileDetail||distance<46?0:distance<78?1:distance<110?2:3
+        c.stones.count=c.stones.stoneCounts[level]
+      }
+      if(c.compact!==mobileDetail){
+        c.compact=mobileDetail
+        for(const tree of c.trees){
+          const m=tree.material
+          m.setCompact?.(mobileDetail)
+          tree.geometry=mobileDetail?(m.compactCrown??slimTrunk):(m.crown??trunk)
+        }
+      }
       for(const foliage of c.understory)foliage.visible=detailed
       // Only nearby chunks can resolve in a 96px reflection. Layer
       // membership changes as the rider crosses a chunk boundary.

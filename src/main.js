@@ -567,7 +567,7 @@ function poll(){
 function hud(){
   const p=r.p
   $('fill').style.width=p.s/length*100+'%'
-  gateIcons.forEach((g,i)=>g.className=i<r.splits.length?'done':'')
+  gateIcons.forEach((g,i)=>g.classList.toggle('done',i<r.splits.length))
   text('clock',format(r.time))
   show('marker',!!rival)
   show('pace',!!rival)
@@ -578,7 +578,8 @@ function hud(){
     $('marker').style.left=sample(rival.frames,r.time).p.s/length*100+'%'
   }
   show('speed',!r.crash)
-  $('speed').firstElementChild.textContent=Math.round(p.v*3.6)
+  const speed=$('speed').firstElementChild,kmh=String(Math.round(p.v*3.6))
+  if(speed.textContent!==kmh)speed.textContent=kmh
   if(r.rush){
     const m=r.rush
     $('energy').firstElementChild.style.transform='scaleX('+m.cells/3+')'
@@ -655,7 +656,7 @@ function frame(now){
   if(mode==='replay')playback(wasReplay?elapsed:0)
   else{
     const ghost=mode==='ride' && rival && r.time<rival.time?sample(rival.frames,r.time):null
-    const surface=draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,weather,rival:ghost,frames:mode==='menu'?null:frames})
+    const surface=draw({mode,r,elapsed,time:mode==='menu'?time:r.time,opts,hour,weather,rival:ghost,frames:mode==='menu'?null:frames})
     if(mode==='ride')sound.update(opts.mute?null:r,surface)
   }
   requestAnimationFrame(frame)

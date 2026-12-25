@@ -83,6 +83,7 @@ function parts(parent,geometry=cube,material=matte){
     list.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
     mesh.castShadow=mesh.receiveShadow=material!==luminous
     parent.add(mesh)
+    return mesh
   }
   return {add,finish}
 }
@@ -147,7 +148,8 @@ function build(scene,model){
       const a=i*Math.PI/16
       tread.add(0x242526,0,r*.95*Math.cos(a),r*.95*Math.sin(a),w*1.03,r*.1,r*.14,a)
     }
-    tread.finish()
+    wheel.tread=tread.finish()
+    wheel.face=face
     hub.add(steel,s*w*.5,0,0,.022,r*.59,r*.59)
     hub.add(trim,s*(w*.5+.013),0,0,.018,r*.49,r*.49)
     hub.add(steel,s*(w*.5+.031),0,0,.034,r*.22,r*.22)
@@ -155,7 +157,7 @@ function build(scene,model){
       const a=i*Math.PI/3
       hub.add(trim,s*(w*.5+.052),r*.15*Math.cos(a),r*.15*Math.sin(a),.018,.017,.017)
     }
-    hub.finish()
+    wheel.hub=hub.finish()
   }
   if(lift){
     // Portal hubs and a raised chassis leave a continuous open centre.
@@ -303,7 +305,7 @@ function build(scene,model){
     spareTrim.finish();rim.finish()
   }
   panels.finish();lamps.finish();enamel.finish();glasswork.finish();metal.finish()
-  return (car,d,s,start,rate)=>{
+  return (car,d,s,start,rate,compact)=>{
     frame.visible=d-s<125 && d-s> -52
     if(!frame.visible)return
     vehiclePose(frame,car,d,axle)
@@ -313,7 +315,14 @@ function build(scene,model){
     body.rotation.x=.0026*Math.cos(d*.84)
     body.rotation.z=.003*Math.sin(d*.48)
     rim.sweep.value=Math.abs(car.speed)*.011*rate/r
-    for(const wheel of wheels)wheel.rotation.x=-Math.abs(d-start)/r
+    // At distance, skip sub-pixel wheel studs, individual treads and
+    // spinning spokes. The tyre and rim still carry the wheel silhouette.
+    const detailed=!compact || Math.abs(d-s)<28
+    for(const wheel of wheels){
+      wheel.rotation.x=-Math.abs(d-start)/r
+      wheel.tread.visible=wheel.face.visible=detailed
+      wheel.hub.count=detailed?wheel.hub.instanceMatrix.count:4
+    }
     return body
   }
 }
@@ -372,13 +381,13 @@ export function vehicles(scene){
   scene.add(beam,beam.target)
   const glow=halos(scene)
   let source
-  function place(run,rate){
+  function place(run,rate,compact){
     let nearest
     source=null
     const s=run.p.s
     for(const car of run.fleet){
       const d=position(car,run),gap=d-s
-      const body=fleetModels[car.id](car,d,s,run.starts[car.order]?.s,rate)
+      const body=fleetModels[car.id](car,d,s,run.starts[car.order]?.s,rate,compact)
       if(body && Math.abs(gap)<Math.abs(source?.gap??56))source={body,car,gap}
       if(Math.abs(gap)<Math.abs(nearest?.gap??20))nearest={car,gap}
     }
