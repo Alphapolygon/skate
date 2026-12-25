@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js'
 import {rigidParts} from './rigid.js'
 import {helmet} from './helmet.js'
-import {align,posture,armPose,legPose} from './pose.js'
+import {align,posture,armPose,legPose,axles,wheelOffset} from './pose.js'
 
 import {fabric,limb,jacket,sneaker} from './apparel.js'
 
@@ -176,11 +176,11 @@ export function rider(scene,kit){
     mesh(deck,cube,col,0,y,.09,.29,.015,1.13)
     for(const k of [-1,1]) mesh(deck,tube,col,0,y,.09+k*.565,.145,.015,.145)
   }
-  for(const z of [-.35,.55]){
+  for(const z of axles){
     mesh(deck,cube,0x969da0,0,.087,z,.125,.065,.09)
     mesh(deck,tube,black,0,.061,z,.027,.369,.027).rotation.z=1.57
     for(const k of [-1,1]){
-      for(const [x,r,col,w] of [[.155,.062,0xff6623,.064],[.188,.036,black,.012],[.196,.013,0xcacbc1,.012]]){
+      for(const [x,r,col,w] of [[wheelOffset,.062,0xff6623,.064],[.188,.036,black,.012],[.196,.013,0xcacbc1,.012]]){
         mesh(deck,tube,col,k*x,.063,z,r,w,r).rotation.z=1.57
       }
     }

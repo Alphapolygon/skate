@@ -87,7 +87,7 @@ export function lens(renderer){
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
     bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
     gain,adapt,seed:{value:0},night:{value:0}}
-  const drops=lensDrops(screen,uniforms.frame,uniforms.resolution,uniforms.night)
+  const drops=lensDrops(screen,uniforms,grade)
   const aperture=aperturePass(hdr,compact,uniforms.resolution,grade,uniforms.seed,uniforms.night)
   uniforms.optics=aperture.optics
   const shader=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,

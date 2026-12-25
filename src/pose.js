@@ -59,11 +59,13 @@ export function align(group,s,x,y){
 
 // The simulation and the visible rig use exactly the same bank, yaw, joint
 // limits and slide targets. No meshes or browser objects are needed here.
+export const axles=[-.35,.55],wheelOffset=.155
+export const deckYaw=(lean,curve)=>-lean*.215+curve*1.8
 export function posture(p,time,base,body,torso,head){
   const {curve}=bend(p.s)
   align(base,p.s,p.x,0)
   body.position.set(0,0,0)
-  body.rotation.set(0,-p.lean*.215+curve*1.8,0)
+  body.rotation.set(0,deckYaw(p.lean,curve),0)
   torso.rotation.set(-.128*(1-p.tuck),0,-p.lean*.29)
   torso.position.x=p.lean*.082
   torso.position.y=Math.sin(time*16)*.003

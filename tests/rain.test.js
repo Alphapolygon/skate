@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '../vendor/three.module.min.js'
+import {wheelSpray,sprayPath} from '../src/spray.js'
 import {lensDrops} from '../src/drops.js'
 import {selectTrack} from '../src/road.js'
 import {rainExposure,structures} from '../src/landmarks.js'
@@ -8,7 +9,7 @@ import {rainChannel,wetMix} from '../src/audio.js'
 
 test('lens motion follows travel and lean and repeats on a replay seek',()=>{
   const screen=new T.Scene()
-  const draw=lensDrops(screen,{value:null},{value:new T.Vector2(1280,720)},{value:0})
+  const draw=lensDrops(screen,{frame:{value:null},resolution:{value:new T.Vector2(1280,720)},night:{value:0}},'')
   const [glass]=screen.children
   const flow=glass.material.uniforms.flow.value
   const ride={distance:240,speed:.8,lean:-.65,amount:1}
@@ -25,6 +26,53 @@ test('lens motion follows travel and lean and repeats on a replay seek',()=>{
   assert.equal(glass.visible,false)
   draw(8,null)
   assert.equal(glass.visible,false)
+})
+
+function pose(s,time=1,v=30){
+  return {time,p:{s,x:0,lean:0,v},weather:'Rain'}
+}
+function sprayAt(r,wet=true,frames=[r]){
+  const hits=[]
+  sprayPath(frames,r,wet,(s,x,angle,curve,side,v,water,age,id)=>hits.push({s,x,side,v,water,age,id}))
+  return hits
+}
+
+test('each wheel samples its own puddle depth, including water left after rain',()=>{
+  const shallow=sprayAt(pose(22.25)),deep=sprayAt(pose(14))
+  assert.equal(deep.length,4)
+  assert.equal(shallow.length,4)
+  assert.ok(Math.min(...deep.map(p=>p.water))>4*Math.max(...shallow.map(p=>p.water)))
+  assert.deepEqual(deep.map(p=>p.x),[-.155,.155,-.155,.155])
+  assert.deepEqual(deep.map(p=>p.s),[14.35,14.35,13.45,13.45])
+  assert.equal(sprayAt(pose(22.25),false).length,0)
+  assert.equal(sprayAt(pose(16),false).length,2)
+  assert.equal(sprayAt(pose(14,1,0)).length,0)
+  assert.equal(sprayAt(pose(structures[0].start+12)).length,0)
+})
+
+test('spray follows the recorded line and speed after a seek, with no future or airborne contacts',()=>{
+  const frames=Array.from({length:12},(_,i)=>pose(8+i,i/30,18+i))
+  const visible=frames.slice(0,9),r=visible.at(-1)
+  const ride=sprayAt(r,true,visible)
+  assert.ok(ride.length>100)
+  assert.ok(ride.every(p=>p.age>=0 && p.age<.2 && p.v<=26))
+  assert.ok(ride.at(-1).v<ride[0].v)
+  assert.equal(new Set(ride.map(p=>p.id)).size,ride.length)
+  sprayAt(frames.at(-1),true,frames)
+  assert.deepEqual(sprayAt(r,true,frames),ride)
+  const impact={...frames[3],crash:{age:0}}
+  assert.deepEqual(sprayAt({...impact,time:1},true,[impact]),[])
+})
+
+test('reduced motion and a dry road clear all wheel spray',()=>{
+  const scene=new T.Scene(),draw=wheelSpray(scene),r=pose(22.25)
+  const [cloud]=scene.children
+  draw([r],r,true,0,true,false)
+  assert.ok(cloud.visible && cloud.geometry.instanceCount>0)
+  draw([r],r,true,0,false,false)
+  assert.equal(cloud.visible,false)
+  draw([r],r,false,0,true,false)
+  assert.equal(cloud.visible,false)
 })
 
 test('rain clears under roofs, lingering briefly on the lens, but falls on the steel bridge',()=>{

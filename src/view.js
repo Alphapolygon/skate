@@ -10,6 +10,7 @@ import {hill} from './hill.js'
 import {ghost} from './ghost.js'
 import {rider} from './rider.js'
 import {drift,rainfall} from './drift.js'
+import {wheelSpray} from './spray.js'
 import {waterDepth} from './water.js'
 import {seam,rainExposure} from './landmarks.js'
 import {motion,spray,dust} from './motion.js'
@@ -41,6 +42,7 @@ export function view(canvas){
   const air=drift(scene,renderer)
   const rain=rainfall(scene)
   const tracks=dust(scene)
+  const wake=wheelSpray(scene)
   scene.add(cam)
   const lamp=new T.SpotLight(0xffe6bf,0,29,.54,.75,1.15)
   scene.add(lamp,lamp.target)
@@ -194,6 +196,7 @@ export function view(canvas){
       if(wet)surface.rain=outside
       surface.water=waterDepth(s,p.x,wet)*(wet?1:outside)
     }
+    wake(frames,r,wet,light,!opts.calm && !menu && !prepare,fixed)
     tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm,wet,nearby)
     if(trackside){
       cam.updateMatrixWorld()
