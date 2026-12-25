@@ -4,6 +4,7 @@ import {vehicles} from './vehicles.js'
 import {lens} from './lens.js'
 import {shot} from './replay.js'
 import {hill} from './hill.js'
+import {ghost} from './ghost.js'
 import {rider} from './rider.js'
 import {motion,spray,dust} from './motion.js'
 import {tumble} from './crash.js'
@@ -17,6 +18,7 @@ export function view(canvas){
   const update=hill(scene,renderer.extensions.has('EXT_color_buffer_float'))
   const traffic=vehicles(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
+  const shadow=ghost(scene)
   const mount=new T.Vector3()
   let impact,simulateFall
   const effects=new T.Group()
@@ -33,7 +35,7 @@ export function view(canvas){
   }
   window.addEventListener('resize',resize)
   resize()
-  return function draw({mode,r,time,opts,hour,verges}){
+  return function draw({mode,r,time,opts,hour,verges,rival}){
     const menu=mode==='menu'
     const p=r.p,s=p.s
     const nearby=traffic.place(r)
@@ -47,6 +49,7 @@ export function view(canvas){
     pip.pose(player===pip?p:null,time,fall)
     kit.pose(player===kit?p:null,time,fall)
     player.head.visible=!helmet
+    shadow(fall?null:rival,p,nearby)
     lamp.position.fromArray(point(s+3,p.x,2.1))
     let from,to,roll=0
     const vertical=cam.aspect<.82

@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 import worker,{RunVerifier} from '../worker/index.js'
 import {version,raceRide,encode,advance,pack,verify} from '../src/run.js'
 import {selectTrack,bend,clamp} from '../src/ride.js'
+import {compatible,rebuild,crossing} from '../src/personal.js'
 import {position} from '../src/traffic.js'
 
 const race={track:0,rush:false,seed:491}
@@ -30,6 +31,34 @@ function pilot(config=race){
   assert.ok(r.done)
   return {r,words,body:{name:'KIT',version,inputs:pack(words)}}
 }
+
+test('personal ghost rebuilds the exact ride, isolates tracks and modes and rejects bad archives',()=>{
+  const {r,body}=pilot()
+  const run={race,version,time:r.time,hour:23.999,rider:'Kit',inputs:body.inputs}
+  assert.equal(compatible(null,false),false)
+  assert.equal(rebuild(run,true),null)
+  assert.equal(rebuild({...run,time:r.time-.01},false),null)
+  assert.equal(rebuild({...run,inputs:'garbage'},false),null)
+  const {frames,rider}=rebuild(run,false)
+  assert.equal(rider,'Kit')
+  assert.equal(frames[0].hour,run.hour)
+  assert.ok(frames.at(-1).hour<.1)
+  assert.equal(frames.at(-1).time,r.time)
+  assert.deepEqual(frames.at(-1).p,r.p)
+  assert.deepEqual(frames.at(-1).fleet,r.fleet)
+  assert.equal(crossing(frames,0),0)
+  assert.equal(crossing(frames,r.p.s),r.time)
+  selectTrack(1)
+  assert.equal(rebuild(run,false),null)
+  selectTrack(0)
+})
+
+test('ghost gaps use first crossing even if a tumble freezes distance',()=>{
+  const frames=[0,5,5,10].map((s,time)=>({p:{s},time}))
+  assert.equal(crossing(frames,2.5),.5)
+  assert.equal(crossing(frames,5),1)
+  assert.equal(crossing(frames,7.5),2.5)
+})
 
 // Exercise the production SQL, including the conditional upsert, in SQLite.
 // Stub Siteverify and edge metadata, but use real signing and replay code.

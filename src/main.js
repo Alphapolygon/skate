@@ -1,6 +1,7 @@
 import {tracks,unlockedThrough} from './tracks.js'
 import {rankings} from './scores.js'
-import {raceRide,encode,advance,limit} from './run.js'
+import {compatible,rebuild,crossing} from './personal.js'
+import {raceRide,encode,advance,limit,pack,version} from './run.js'
 import {course,selectTrack,ride,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
 import {record,sample,mounts} from './replay.js'
 import {view} from './view.js'
@@ -12,10 +13,10 @@ const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
 const read=k=>{try{return JSON.parse(localStorage.getItem('rolling.'+k))}catch{return null}}
 const save=(k,v)=>{try{localStorage.setItem('rolling.'+k,JSON.stringify(v));return true}catch{return false}}
 const sound=new RoadSound()
-const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',boost:'ShiftLeft',retry:'KeyR',camera:'KeyC'}
+const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',boost:'ShiftLeft',retry:'KeyR',camera:'KeyC',ghost:'KeyG'}
 const cameras=['Helmet','Low chase','High chase']
 const opts={calm:matchMedia('(prefers-reduced-motion: reduce)').matches,rider:riders[0],
-  toggle:false,mute:false,...read('options')}
+  ghost:false,toggle:false,mute:false,...read('options')}
 if(!riders.includes(opts.rider))opts.rider=riders[0]
 opts.keys={...defaults,...opts.keys}
 if(!cameras.includes(opts.camera))opts.camera=opts.high?'High chase':'Helmet'
@@ -55,7 +56,64 @@ let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
 let frames=[],playhead=0,playingCrash,playingMiss,verges
 let closeAction=null,bind=null
 let scores=boards[course.index]
-let hour=0
+let hour=0,race,rival,watching=false
+const archives=new Map()
+let lastArchive,playbackCache
+const personalKey=()=>raceKey(course,rush)+'.ghost'
+function personal(){
+  const key=personalKey()
+  if(!archives.has(key)){
+    const run=read(key)
+    archives.set(key,compatible(run,rush)?run:null)
+  }
+  return archives.get(key)
+}
+function loadGhost(){
+  const run=personal()
+  if(!run)return null
+  if(lastArchive!==run){
+    lastArchive=run
+    playbackCache=rebuild(run,rush)
+    if(!playbackCache)archives.set(personalKey(),null)
+  }
+  return playbackCache
+}
+function remember(){
+  if(words.length!==r.tick || (personal()?.time<=r.time && loadGhost()))return
+  const run={race,version,time:r.time,hour:frames[0].hour,rider:opts.rider,inputs:pack(words)}
+  lastArchive=run
+  playbackCache={time:run.time,rider:run.rider,frames}
+  save(personalKey(),run)
+  archives.set(personalKey(),run)
+}
+function raceGhost(){
+  opts.ghost=true
+  save('options',opts)
+  start()
+}
+function toggleGhost(){
+  opts.ghost=!opts.ghost
+  rival=opts.ghost?loadGhost():null
+  save('options',opts)
+}
+function watchBest(){
+  const archive=loadGhost()
+  if(!archive){home();return}
+  watching=true
+  frames=archive.frames
+  r={time:archive.time}
+  if(!opts.mute)sound.start()
+  replay()
+}
+function ghostMenu(){
+  const run=personal()
+  if(mode!=='menu'||!run)return
+  dialog('Personal <em>ghost</em>',
+    '<div class="result">'+format(run.time)+'</div><p>'+course.name+' · '+discipline()+' · '+run.rider+'</p>'+
+    '<p>Your fastest recorded run on this device. The cyan rider follows your old line. Traffic changes on every new attempt.</p>',
+    [['Race ghost',raceGhost,'primary'],['Watch best replay',watchBest],
+     [opts.ghost?'Switch ghost off':'Switch ghost on',()=>{toggleGhost();home()}]],home)
+}
 function syncTime(){
   const local=new Date()
   hour=local.getHours()+local.getMinutes()/60+local.getSeconds()/3600
@@ -76,6 +134,8 @@ function chooseMode(value){
   preview()
 }
 function preview(){
+  show('personal',!!personal())
+  $('personal').classList.toggle('on',opts.ghost)
   $('trial').setAttribute('aria-pressed',!rush)
   $('rush').setAttribute('aria-pressed',rush)
   $('rider').classList.toggle('kit',opts.rider==='Kit')
@@ -150,6 +210,8 @@ function trackList(){
   buttons[course.index].focus({preventScroll:true})
 }
 function home(){
+  rival=null
+  watching=false
   frames=[]
   r=ride()
   preview()
@@ -160,7 +222,9 @@ function go(){
   transition('ride')
 }
 function start(){
-  const race={track:course.index,rush,seed:crypto.getRandomValues(new Uint32Array(1))[0]}
+  watching=false
+  rival=opts.ghost?loadGhost():null
+  race={track:course.index,rush,seed:crypto.getRandomValues(new Uint32Array(1))[0]}
   r=raceRide(race)
   ranks.begin(race)
   words=[]
@@ -200,6 +264,7 @@ function back(){
 function help(){
   dialog('How to play',
     '<p>Finish each track to unlock the next. Both riders handle the same. Each track has three split gates and its own local top ten.</p>'+
+    '<p>Choose Ghost after your first recorded finish to challenge that time. A negative gap means you’re ahead. Toggle the ghost during a run with '+key('ghost')+' or LB.</p>'+
     '<p>Post a run from the results to join World and Country rankings. Device times stay local. Each track and mode has separate boards.</p>'+
     '<p>Dodge SUVs. For a lifted truck, line up between the wheels and hold tuck until clear, or go wide. Brake before tight turns. A crash costs time.</p>'+
     '<p><em>Rush</em> · Tap '+key('boost')+' or RB to spend a cell. Skim a car, slide under a truck or drag through a tight corner to charge. Chain passes within 5 seconds for extra charge. Braking cuts a burst. Crashing empties the meter.</p>'+
@@ -212,7 +277,7 @@ function settings(){
   if(mode==='ride')transition('pause')
   dialog('Settings',
     '<button id="viewpoint" class="row" style="width:100%">Camera <span>'+opts.camera+' ↻</span></button>'+
-    [['calm','Reduced motion'],['toggle','Toggle tuck and drag']].map(([k,label])=>
+    [['ghost','Race personal ghost'],['calm','Reduced motion'],['toggle','Toggle tuck and drag']].map(([k,label])=>
       '<label class="row">'+label+'<input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'></label>').join('')+
     '<p>Choose an action to change its key.</p>'+
     Object.keys(defaults).map(k=>'<button class="row" style="width:100%" data-bind="'+k+'">'+k+'<kbd>'+key(k)+'</kbd></button>').join(''),
@@ -222,6 +287,7 @@ function settings(){
     $('viewpoint').querySelector('span').textContent=opts.camera+' ↻'
   }
   document.querySelectorAll('[data-opt]').forEach(el=>el.onchange=()=>{
+    if(el.dataset.opt==='ghost'){toggleGhost();return}
     opts[el.dataset.opt]=el.checked;save('options',opts)
   })
   document.querySelectorAll('[data-bind]').forEach(el=>el.onclick=()=>{
@@ -249,6 +315,7 @@ function delta(a,b){
 function finish(){
   if(mode!=='ride')return
   const entry={time:r.time,splits:r.splits,rider:opts.rider,date:Date.now(),misses:r.misses,falls:r.falls}
+  remember()
   ranks.finish(r,words)
   r.previous=scores[0]
   scores=rankTimes([...scores,entry])
@@ -269,7 +336,9 @@ function replay(){
   playingCrash=playingMiss=null
   verges=mounts(frames)
   transition('replay')
-  $('course').innerHTML='<em>'+opts.rider+'</em> '+format(r.time)
+  const who=watching?personal().rider:opts.rider
+  text('skip',watching?'Title screen »':'Skip to results »')
+  $('course').innerHTML='<em>'+who+'</em> '+(watching?'GHOST ':'')+format(r.time)
 }
 function playback(elapsed){
   if(document.hidden){sound.update(null);return}
@@ -283,10 +352,11 @@ function playback(elapsed){
   sound.update(opts.mute||pose.crash?null:pose)
   text('replayTime',format(playhead)+'   ·   '+Math.round((pose.crash?.v??pose.p.v)*3.6)+' KM/H')
   $('played').style.width=100*playhead/r.time+'%'
-  draw({mode,r:pose,time:playhead,opts,hour:pose.hour,verges})
+  draw({mode,r:pose,time:playhead,opts:watching?{...opts,rider:personal().rider}:opts,hour:pose.hour,verges})
   if(playhead>=r.time)results()
 }
 function results(){
+  if(watching){home();return}
   transition('finish')
   const best=r.previous
   const won=!best || r.time<best.time
@@ -303,6 +373,7 @@ function results(){
     (r.unlocked?'<p><em>Unlocked · '+r.unlocked.name+'</em></p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
   const actions=[['Run again',start,'primary'],['Watch replay',replay],['Leaderboards',leaderboard],['Choose track',trackList],['Title screen',home]]
+  if(personal() && !opts.ghost)actions.splice(2,0,['Race ghost',raceGhost])
   if(ranks.canPost)actions.splice(1,0,['Post run',()=>ranks.entry(standings()),'post'])
   if(r.unlocked)actions[0][2]='secondary'
   if(r.unlocked)actions.unshift(['Next · '+r.unlocked.name,()=>{chooseTrack(r.unlocked.index);start()},'primary'])
@@ -311,6 +382,7 @@ function results(){
 function press(k){
   if(mode!=='ride'||held.has(k))return
   held.add(k)
+  if(k==='ghost' && personal())toggleGhost()
   if(k==='boost')boostTap=true
   if(k==='camera')cycleCamera()
   if(k==='wave')waveTap=true
@@ -342,6 +414,7 @@ window.addEventListener('keydown',e=>{
     settings();return
   }
   if(e.code==='Escape' && !e.repeat){escape();return}
+  if(mode==='menu' && $('screen').hidden && action(e.code)==='ghost' && !e.repeat && personal()){ghostMenu();return}
   if(mode==='menu' && $('screen').hidden && e.code==='KeyQ' && !e.repeat){chooseMode(!rush);return}
   if(mode==='menu' && $('screen').hidden && e.code==='KeyT'){trackList();return}
   if(mode==='menu' && $('screen').hidden && ['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
@@ -369,12 +442,13 @@ function poll(){
   const value=i=>pad?.buttons[i]?.value||0
   const axis=pad?.axes[0]||0
   analog=Math.sign(axis)*clamp((Math.abs(axis)-.13)/.87,0,1)
-  for(const [k,i] of Object.entries({wave:0,boost:5,camera:2,retry:3,drag:6,tuck:7,pause:9,back:1,up:12,down:13,prev:14,next:15})){
+  for(const [k,i] of Object.entries({wave:0,boost:5,ghost:4,camera:2,retry:3,drag:6,tuck:7,pause:9,back:1,up:12,down:13,prev:14,next:15})){
     const down=value(i)>.2
     if(down && !gamepad[k]){
       if(k==='pause'||k==='back')escape()
       else if(mode==='ride')press(k)
       else if(mode==='replay'){if(k==='wave')results()}
+      else if(mode==='menu' && $('screen').hidden && k==='ghost')ghostMenu()
       else if(mode==='menu' && $('screen').hidden && k==='boost')chooseMode(!rush)
       else if(mode==='menu' && $('screen').hidden && k==='camera')trackList()
       else if(mode==='menu' && $('screen').hidden && (k==='prev'||k==='next'))selectRider()
@@ -394,6 +468,14 @@ function hud(){
   $('fill').style.width=p.s/length*100+'%'
   gateIcons.forEach((g,i)=>g.className=i<r.splits.length?'done':'')
   text('clock',format(r.time))
+  show('marker',!!rival)
+  show('pace',!!rival)
+  if(rival){
+    const target=crossing(rival.frames,p.s)
+    text('pace',delta(r.time,target))
+    $('pace').classList.toggle('ahead',r.time<=target)
+    $('marker').style.left=sample(rival.frames,r.time).p.s/length*100+'%'
+  }
   show('speed',!r.crash)
   $('speed').firstElementChild.textContent=Math.round(p.v*3.6)
   if(r.rush){
@@ -454,6 +536,7 @@ $('pause').onclick=pause
 $('skip').onclick=results
 $('options').onclick=settings
 $('scores').onclick=leaderboard
+$('personal').onclick=ghostMenu
 $('prev').onclick=$('next').onclick=$('rider').onclick=selectRider
 function frame(now){
   const elapsed=clamp((now-last)/1000,0,.2)
@@ -463,7 +546,10 @@ function frame(now){
   const wasReplay=mode==='replay'
   if(mode==='ride')simulate(elapsed)
   if(mode==='replay')playback(wasReplay?elapsed:0)
-  else draw({mode,r,time:mode==='menu'?time:r.time,opts,hour})
+  else{
+    const ghost=mode==='ride' && rival && r.time<rival.time?sample(rival.frames,r.time):null
+    draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,rival:ghost})
+  }
   requestAnimationFrame(frame)
 }
 mute()

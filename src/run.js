@@ -30,17 +30,19 @@ export function pack(words){
   for(const word of words)bytes+=String.fromCharCode(word&255,word>>8)
   return btoa(bytes)
 }
-export function verify(race,inputs){
+export function verify(race,inputs,onTick){
   if(!validRace(race)||typeof inputs!=='string'||inputs.length>limit*8/3)return null
   let bytes
   try{bytes=atob(inputs)}catch{return null}
   if(bytes.length%2 || btoa(bytes)!==inputs)return null
   if(course.index!==race.track)selectTrack(race.track)
   const r=raceRide(race)
+  onTick?.(r)
   for(let i=0;i<bytes.length;i+=2){
     const word=bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8)
     if(r.done || (word&4095)===4095)return null
-    advance(r,word)
+    const event=advance(r,word)
+    onTick?.(r,event)
   }
   if(!r.done)return null
   return {time:Math.round(r.time*100),passes:r.misses,falls:r.falls}
