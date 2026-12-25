@@ -3,12 +3,12 @@ import * as T from '../vendor/three.module.min.js'
 // One small quad per bead, after focus and before the HTML instruments.
 // Distance advances the wind-driven part of the motion, so a replay seek
 // or a slow frame doesn't have to reconstruct a particle simulation.
-export function lensDrops(screen,{frame,resolution,night,gain,daylight,adapt,skew,seed},grade){
+export function lensDrops(screen,{frame,resolution,night,gain,daylight,adapt,skew,seed,rim},grade){
   const geometry=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2))
   geometry.instanceCount=52
   const flow={value:new T.Vector4()}
   const material=new T.ShaderMaterial({
-    uniforms:{flow,frame,resolution,night,gain,daylight,adapt,skew,seed},
+    uniforms:{flow,frame,resolution,night,gain,daylight,adapt,skew,seed,rim},
     depthWrite:false,depthTest:false,transparent:true,
     vertexShader:`
       uniform vec4 flow;
@@ -49,7 +49,7 @@ export function lensDrops(screen,{frame,resolution,night,gain,daylight,adapt,ske
     fragmentShader:`
       uniform sampler2D frame;
       uniform vec2 resolution;
-      uniform float night,daylight,adapt,skew,seed;
+      uniform float night,daylight,adapt,skew,seed,rim;
       uniform sampler2D gain;
       ${grade}
       varying vec4 local;
@@ -70,8 +70,8 @@ export function lensDrops(screen,{frame,resolution,night,gain,daylight,adapt,ske
         vec2 uv=gl_FragCoord.xy/resolution;
         vec2 d=uv*2.-1.;
         float edge=dot(d,d)*.5;
-        uv-=d*edge*.009;
-        uv.x+=skew*d.y;
+        uv-=d*edge*(.009+.007*rim);
+        uv.x+=skew*d.y*(1.+.21*d.y);
         vec2 at=uv-n*bead.x*(3.2+1.9*r)/resolution;
         vec2 blur=vec2(1.7+bead.x*.74)/resolution;
         vec3 col=(texture2D(frame,at+blur).rgb+texture2D(frame,at-blur).rgb+
@@ -80,10 +80,11 @@ export function lensDrops(screen,{frame,resolution,night,gain,daylight,adapt,ske
         // reflection catches only the lower edge, with no painted outline.
         vec4 meter=texture2D(gain,vec2(.5));
         float exposure=mix(1.34,1.08,night)+adapt*(meter.r-.5)*mix(.81,.23,night);
-        exposure=mix(exposure,3.*meter.a,daylight*adapt);
+        exposure=mix(exposure,1.43*exp2((meter.r-.42)*1.58),daylight*adapt);
         vec3 reflection=texture2D(frame,vec2(at.x,.86-.15*n.y)).rgb;
         col+=min(reflection,vec3(1.4))*.66*smoothstep(.04,.82,-n.y);
         col*=exposure*(1.-edge*edge*.39);
+        col*=1.+vec3(.132,.012,-.11)*(meter.a-.5)*daylight*adapt;
         gl_FragColor=vec4(finishFilm(col,night,seed),cover*.54);
         #include <colorspace_fragment>
       }`

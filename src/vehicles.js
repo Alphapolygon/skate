@@ -44,7 +44,7 @@ const curved=pressed(.072)
   curved.computeVertexNormals()
 }
 const paint=new T.MeshPhysicalMaterial({metalness:.28,roughness:.3,clearcoat:1,clearcoatRoughness:.14})
-paint.onBeforeCompile=shader=>clearcoat(shader,.135)
+paint.onBeforeCompile=shader=>clearcoat(shader,.19)
 const chrome=new T.MeshStandardMaterial({roughness:.24,metalness:.77})
 const windows=new T.MeshPhysicalMaterial({metalness:.54,roughness:.09,clearcoat:1,clearcoatRoughness:.07})
 // The laminated glass is darker near the roof and the lower seal.
@@ -62,7 +62,7 @@ windows.onBeforeCompile=shader=>{
         #endif
         smoothstep(.16,.83,paneHeight)*(1.-smoothstep(.86,1.,paneHeight));
       #include <opaque_fragment>`)
-  clearcoat(shader,.36)
+  clearcoat(shader,.43)
 }
 const rubber=new T.MeshStandardMaterial({roughness:.88})
 

@@ -11,7 +11,10 @@ const grade=`
       vec3 finishFilm(vec3 col,float night,float seed){
         // Soft shoulder retains colour in sunlit paint and pale fabric.
         vec3 highlight=max(vec3(0.),col-.66);
-        col=min(col,.66)+.39*highlight/(.39+highlight);
+        col=min(col,.66)+.41*highlight/(.41+highlight);
+        // Roll the deepest shadows towards the sensor floor while
+        // retaining the midtone detail of dark jackets and night roads.
+        col*=mix(vec3(.86+.1*night),vec3(1.),smoothstep(vec3(.0),vec3(.054),col));
         // Keep a little colour in the blacks and roll saturation off in
         // bright foliage, where the sensor response approaches white.
         float luma=dot(col,vec3(.2126,.7152,.0722));
@@ -52,7 +55,7 @@ export function lens(renderer){
         vec4 meter=texture2D(gain,vec2(.5));
         vec2 d=coord*2.-1.;
         float edge=.5*dot(d,d);
-        float exposure=3.*meter.a*(1.-edge*edge*.39);
+        float exposure=1.43*exp2((meter.r-.42)*1.58)*(1.-edge*edge*.39);
         float iris=daylight*adapt*smoothstep(.02,.62,meter.b);
         vec3 glow=vec3(0.);
         float sky=0.;
@@ -172,7 +175,13 @@ export function lens(renderer){
         float ring=length(p+axis*.68);
         float ghost=1.-smoothstep(.043,.082,ring);
         float glint=1.-smoothstep(.009,.027,length(p+axis*.32));
-        veil+=adapt*(vec3(.008,.025,.02)*ghost+vec3(.038,.024,.009)*glint);
+        // The coated element makes a narrow coloured arc opposite
+        // the source. It disappears when the sun slips behind a tree.
+        vec2 arc=p+axis*.91;
+        float crescent=(1.-smoothstep(.0,.012,abs(length(arc)-.112)))*
+          smoothstep(-.02,.04,dot(arc,axis));
+        veil+=adapt*(vec3(.011,.026,.021)*ghost+vec3(.046,.025,.009)*glint
+          +vec3(.022,.012,.033)*crescent);
         // Dust stays fixed to the protective glass, visible only in glare.
         vec2 cell=p*37.;
         vec2 id=floor(cell);
@@ -207,8 +216,8 @@ export function lens(renderer){
       void main(){
         vec2 d=coord*2.-1.;
         float edge=dot(d,d)*.5;
-        vec2 uv=coord-d*edge*.009;
-        uv.x+=skew*d.y;
+        vec2 uv=coord-d*edge*(.009+.007*rim);
+        uv.x+=skew*d.y*(1.+.21*d.y);
         vec3 eye=vec3((uv*2.-1.)/perspective.xy,-1.)*distanceAt(uv);
         // Very short radial streaks and a sub-pixel color fringe at the edge.
         // A short air wake travels down the side that cleared the vehicle.
@@ -241,8 +250,9 @@ export function lens(renderer){
         col+=lensLight(uv,meter.g);
         float exposure=mix(1.34,1.08,night)+adapt*(meter.r-.5)*mix(.81,.23,night);
         float automatic=daylight*adapt;
-        exposure=mix(exposure,3.*meter.a,automatic);
+        exposure=mix(exposure,1.43*exp2((meter.r-.42)*1.58),automatic);
         col*=exposure*(1.-edge*edge*.39);
+        col*=1.+vec3(.132,.012,-.11)*(meter.a-.5)*automatic;
         // Let the sky reach sensor white before the film shoulder compresses
         // it. Distance and luminance protect traffic, road paint and snow.
         float bright=dot(col,vec3(.2126,.7152,.0722));
@@ -307,7 +317,7 @@ export function lens(renderer){
     if(moving){
       uniforms.reprojection.value.multiplyMatrices(previous,cam.matrixWorld)
       if(helmet){
-        uniforms.skew.value=T.MathUtils.clamp(delta[8]*.002/dt,-.006,.006)
+        uniforms.skew.value=T.MathUtils.clamp(delta[8]*.0027/dt,-.0065,.0065)
       }
     }
     previousTime=t

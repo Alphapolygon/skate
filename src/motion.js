@@ -67,8 +67,9 @@ export function dust(scene,map=dustMap()){
     })
     last=t
     distance=p.s
+    const shoulder=enabled && !wet && Math.abs(p.x)>2.83 && p.v>9
     const spray=enabled && wet && nearby
-    if(!puffs.length && !spray){
+    if(!puffs.length && !spray && !shoulder){
       cloud.count=0
       return
     }
@@ -92,6 +93,19 @@ export function dust(scene,map=dustMap()){
       puffs[n++]=puff
     }
     puffs.length=n
+    // A wheel in the loose margin leaves a low fan of ochre dust.
+    if(shoulder){
+      const side=Math.sign(p.x)
+      const amount=clamp((Math.abs(p.x)-2.83)*3.1,0,1)*clamp((p.v-9)/21,0,1)
+      for(let i=0;i<18 && n<count;i++){
+        const age=(i*.618+t*3.4)%1
+        particle.position.fromArray(point(p.s-.48-age*p.v*.21,side*(3.02+age*(.31+.25*Math.sin(i*8))),.04+age*.24))
+        particle.scale.setScalar(.125+age*.49)
+        particle.updateMatrix()
+        cloud.setMatrixAt(n,particle.matrix)
+        color.setXYZW(n++,1.16,.91,.65,.31*amount*(1-age)**2)
+      }
+    }
     // Reuse the empty dust instances for the mist behind wet rear tyres.
     // Reconstruct from the vehicle and playhead so backwards seeks agree.
     if(spray){
@@ -134,7 +148,7 @@ function lines(parent,count,color){
 
 export function motion(camera,board){
   const wind=lines(camera,34,0xfffee1)
-  const sparks=lines(board,38,0xffbc46)
+  const grit=lines(board,38,0xb19870)
   return function animate(p,t,off,enabled){
     const rush=clamp((p.v-21)/12,0,1)*p.tuck
     wind.obj.visible=enabled && rush>.04
@@ -152,20 +166,20 @@ export function motion(camera,board){
       }
       wind.vertices.needsUpdate=true
     }
-    const intensity=off
-    sparks.obj.visible=enabled && intensity>.32
-    if(sparks.obj.visible){
-      sparks.obj.material.opacity=intensity
+    const intensity=off*clamp((p.v-6)/21,0,1)
+    grit.obj.visible=enabled && intensity>.32
+    if(grit.obj.visible){
+      grit.obj.material.opacity=intensity*.61
       for(let i=0;i<38;i++){
         const age=((i*.683+t*(2+i%4))%1)*.34
         const side=Math.sign(p.x)
-        const x=side*(.21+age*(.28+i%6*.26))
+        const x=side*(.18+age*(.28+i%6*.26))
         const y=.07+age*(.58+i%7*.34-5*age)
         const z=age*(3+i%5*1.1)+.22
-        sparks.vertices.setXYZ(i*2,x,y,z)
-        sparks.vertices.setXYZ(i*2+1,x+side*.015,y+.015,z+.16*(.34-age))
+        grit.vertices.setXYZ(i*2,x,y,z)
+        grit.vertices.setXYZ(i*2+1,x+side*.012,y+.014,z+.083*(.34-age))
       }
-      sparks.vertices.needsUpdate=true
+      grit.vertices.needsUpdate=true
     }
   }
 }

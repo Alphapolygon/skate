@@ -153,18 +153,23 @@ export function pavement(map,dry,shadow){
         // Leave the covered spans drier than the open steel viaduct.
         wet=mix(wet,.43+.54*smoothstep(.31,.59,level),storm)*outside;
         vec2 metres=vMapUv*6.;
-        float patchValue=texture2D(repairs,metres/vec2(6.,64.)).r;
+        vec3 patchSample=texture2D(repairs,metres/vec2(6.,64.)).rgb;
+        float iron=smoothstep(.03,.24,patchSample.b-patchSample.r);
+        float patchValue=mix(patchSample.r,.5,iron*roof);
+        iron*=1.-roof;
         float tar=1.-smoothstep(.24,.48,patchValue);
         float lane=metres.x-3.-turn*.38-.13*sin(metres.y*.31);
         float rubber=abs(turn)*(1.-smoothstep(.07,.34,abs(abs(lane)-1.12)));
-        diffuseColor.rgb*=mix(1.,patchValue*1.992,.74)*(1.-.235*rubber);
+        diffuseColor.rgb*=mix(1.,patchValue*1.992,.74)*(1.-.295*rubber);
         float verge=smoothstep(2.62,3.,abs(metres.x-3.));
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.48,1.22,.92),verge);
         // Keep paint in the pavement shader so scuffs and shadows cross it.
         float px=max(.003,fwidth(metres.x));
         float stripe=strokeAA(vec4(abs(metres.x-3.)-2.815),vec4(.035),vec4(px)).x;
-        float wear=smoothstep(.22,.51,patchValue+(diffuseColor.g-.14)*.72);
+        float wear=smoothstep(.26,.55,patchValue+(diffuseColor.g-.14)*1.32);
         diffuseColor.rgb+=stripe*wear*vec3(.62,.59,.46);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.34,.29)*patchValue*patchValue,iron);
+        wet*=1.-.74*iron;
         diffuseColor.rgb*=1.-wet*.76;
         // The two columns hold the centres and weights of both palms
         // and soles. Let the road texture break up their feathered edges.
@@ -177,7 +182,7 @@ export function pavement(map,dry,shadow){
         float grit=clamp(.65+(diffuseColor.g-.13)*3.2,.34,1.);
         float scuff=min(.42,dot(edge,pressure))*smoothstep(.0,.21,row)*grit;
         diffuseColor.rgb*=1.-scuff*(1.-wet*.85);
-        float roughnessFactor=mix(.91-.24*tar-.08*rubber,.11,wet);
+        float roughnessFactor=mix(.91-.24*tar-.08*rubber-.28*iron,.11,wet);
       `)
       .replace('#include <normal_fragment_maps>',`
         vec3 flatRoad=normal;
@@ -189,7 +194,8 @@ export function pavement(map,dry,shadow){
         vec2 delta=abs(vMapUv*6.-vec2(3.,0.)-underbody.xy)/underbody.zw;
         float contact=(1.-smoothstep(.59,1.34,delta.x))*(1.-smoothstep(.67,1.17,delta.y));
         vec2 axle=(delta-vec2(.85,.66))*vec2(2.4,4.);
-        outgoingLight*=1.-.52*contact-.32*exp(-dot(axle,axle)*3.);
+        vec2 tire=(delta-vec2(.84,.68))*underbody.zw*vec2(6.7,4.2);
+        outgoingLight*=1.-min(.91,.55*contact+.29*exp(-dot(axle,axle)*3.)+.45*exp(-dot(tire,tire)));
         if(roof>0.){
           float z=mod(run+cover.z*.5,cover.z)-cover.z*.5;
           float x=vMapUv.x*6.-3.;
@@ -218,7 +224,7 @@ export function pavement(map,dry,shadow){
           float occlusion=grounded.x*.42*exp(-dot(broad,broad));
           occlusion+=grounded.y*.55*exp(-dot(narrow,narrow));
           vec2 bearing=(abs(boardPos-vec2(0.,.10))-vec2(.153,.45))*vec2(13.,10.);
-          occlusion+=grounded.y*.64*exp(-dot(bearing,bearing));
+          occlusion+=grounded.y*(.46*exp(-dot(bearing,bearing))+.66*exp(-dot(bearing,bearing)*5.));
           for(int i=0;i<4;i++){
             vec2 q=(boardPos-limbPoints[i])*(i<2?vec2(11.,8.5):vec2(10.,6.5));
             occlusion+=.68*exp(-dot(q,q));

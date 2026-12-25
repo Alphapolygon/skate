@@ -67,5 +67,34 @@ export function repairs(){
     ctx.fillStyle=rand()<.52?'#363636':'#bcbcbc'
     ctx.fillRect(x,rand()*4096,1+rand()*2,1+rand()*4)
   }
+  // Blue above red marks cast iron. Keep the grate slots and service
+  // covers in the patch atlas so the road needs no decal meshes.
+  for(const [x,y] of [[2,880],[357,3230]]){
+    ctx.fillStyle='#484846';ctx.fillRect(x-1,y-2,27,60)
+    ctx.fillStyle='#7777ff';ctx.fillRect(x,y,25,56)
+    for(let i=0;i<10;i++){
+      ctx.fillStyle='#1515ae';ctx.fillRect(x+2,y+3+i*5,21,3)
+      ctx.fillStyle='#ababff';ctx.fillRect(x+2,y+6+i*5,21,1)
+    }
+    ctx.fillStyle='#6565ed';ctx.fillRect(x+11,y,3,56)
+  }
+  ctx.save()
+  ctx.translate(50,2362)
+  for(const [radius,color] of [[28,'#565656'],[24,'#1c1cce'],[22,'#8484ff'],[20,'#4444ea'],[18,'#7171ff']]){
+    ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()
+  }
+  ctx.clip()
+  for(let i=-16;i<=16;i+=4)for(let j=-18;j<18;j+=4){
+    ctx.fillStyle='#3838ce';ctx.fillRect(i,j+(i%8?2:0),2,2)
+  }
+  ctx.restore()
+  // Branching hairline cracks and brush marks through the outer paint.
+  for(let i=0;i<92;i++){
+    const x=i%2?12:372,y=40+rand()*3990
+    const [u,v]=crack(x,y,(i%2?1:-1)*3,1,7+rand()*16,.72)
+    crack(u,v,rand()*3-1.5,2,7+rand()*12,.55)
+    ctx.fillStyle='#39393999'
+    ctx.fillRect(x+rand()*5-3,y,1+rand()*3,2+rand()*24)
+  }
   return tile(c)
 }

@@ -44,7 +44,7 @@ export function shafts(film,perspective,compact){
         vec3 dx=tangentAt(p,vec2(pixel.x,0.));
         vec3 dy=tangentAt(p,vec2(0.,pixel.y));
         vec3 normal=normalize(cross(dx,dy));
-        float r=clamp(-p.z*.19,.23,1.42);
+        float r=clamp(-p.z*.16,.18,1.36);
         vec2 uvRadius=.5*r*perspective.xy/(-p.z);
         vec2 dir=vec2(cos(jitter*6.283),sin(jitter*6.283));
         float sum=0.;
@@ -58,17 +58,20 @@ export function shafts(film,perspective,compact){
           vec3 delta=eyeAt(uv)-p;
           float d2=dot(delta,delta)+.000001;
           float above=max(0.,(dot(delta,normal)-.004)*inversesqrt(d2)-.075);
-          float w=above*max(0.,1.-d2/(r*r));
+          // Favour the small gaps under cuffs, tyres and verge stones.
+          float w=above*max(0.,1.-d2/(r*r))*(1.+.42*(1.-smoothstep(.0,.027,d2)));
           sum+=w;
           if(quality>=2 && w>.001){
             vec3 c=textureLod(source,uv,0.).rgb;
-            transfer+=w*c/(vec3(1.)+c*.8);
+            vec3 reflected=c/(vec3(1.)+c*.9);
+            float luma=dot(reflected,vec3(.21,.72,.07));
+            transfer+=w*max(vec3(0.),mix(vec3(luma),reflected,1.32));
           }
           dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
         }
         float gain=(1.-smoothstep(21.,38.,-p.z))/float(count);
-        bounce=vec4(transfer*gain*7.,1.);
-        return min(.64,sum*3.25*gain);
+        bounce=vec4(transfer*gain*8.15,1.);
+        return min(.69,sum*3.27*gain);
       }
       // March only the visible slice of the paired headlight cones. Their
       // local frame includes body pitch, wheelbase and banking on bends.
@@ -158,7 +161,7 @@ export const scatterGLSL=`
     float reach=min(length(eye),44.)/44.;
     vec2 totals=vec2(0.);
     vec3 fill=vec3(0.);
-    float norm=0.,ao=0.,weight=0.;
+    float norm=0.,ao=0.,weight=0.,fillWeight=0.;
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
       vec2 offset=vec2(float(x),float(y));
       vec4 field=textureLod(beams,uv+offset*beamPixel,0.);
@@ -166,7 +169,10 @@ export const scatterGLSL=`
       float spatial=1./(1.+dot(offset,offset));
       float a=spatial*(1.-smoothstep(.002,.007+.065*reach,dz));
       ao+=a*field.a;
-      if(x==0||y==0)fill+=a*textureLod(bounceMap,uv+offset*beamPixel,0.).rgb;
+      if(x==0||y==0){
+        fill+=a*textureLod(bounceMap,uv+offset*beamPixel,0.).rgb;
+        fillWeight+=a;
+      }
       weight+=a;
       float w=spatial*(1.-smoothstep(.025,.16,dz));
       // Behind the scattering volume, sky and distant foliage share
@@ -176,7 +182,7 @@ export const scatterGLSL=`
       norm+=w;
     }
     base*=1.-ao/max(.35,weight);
-    base+=fill*min(vec3(.45),sqrt(max(base,0.))+.026)*.54/max(.5,weight);
+    base+=fill*min(vec3(.45),sqrt(max(base,0.))+.019)*.41/max(.5,fillWeight);
     base+=vec3(.34,.284,.196)*totals.y/max(.16,norm);
     if(daylight<=0. || mist<=0. || -eye.z<.85)return base;
     float mu=dot(normalize(viewToWorld*eye),sunDir);
@@ -218,13 +224,20 @@ export function lightMeter(film,hdr,solar){
       void main(){
         // Weight the road ahead. Blend in a bounded arithmetic mean so
         // emerging sunlight can pull exposure down even under a dark canopy.
-        float sum=0.,weight=0.,linear=0.;
+        float sum=0.,weight=0.,linear=0.,castTotal=0.,neutral=0.;
         for(int j=0;j<12;j++)for(int i=0;i<20;i++){
           vec2 uv=(vec2(i,j)+.5)/vec2(20.,12.);
           vec2 d=uv-vec2(.5,.53);
           float w=1./(1.+12.*dot(d,d));
           vec3 color=textureLod(frame,uv,0.).rgb;
           float luma=clamp(dot(color,vec3(.2126,.7152,.0722)),.014,.95);
+          // Grey-world estimate from midtones. Keep coloured jackets,
+          // tail lamps and clipped sky from steering the white point.
+          float high=max(color.r,max(color.g,color.b));
+          float chroma=(high-min(color.r,min(color.g,color.b)))/max(.03,high);
+          float trust=w*(1.-smoothstep(.2,.62,chroma))*smoothstep(.03,.16,luma)*(1.-smoothstep(.66,.91,luma));
+          castTotal+=trust*(color.b-color.r)/luma;
+          neutral+=trust;
           sum+=w*log2(luma);
           linear+=w*luma;
           weight+=w;
@@ -233,7 +246,9 @@ export function lightMeter(film,hdr,solar){
         float key=mix(mean,log2(linear/weight),.24);
         float nightTarget=clamp(.48-.38*(mean+2.87),0.,1.);
         float target=mix(nightTarget,clamp(.42-.28*(key+3.34),.06,1.),daylight);
-        vec2 history=texture2D(previous,vec2(.5)).rg;
+        vec4 history=texture2D(previous,vec2(.5));
+        float white=.5+clamp(1.35*castTotal/max(neutral,4.),-.5,.5);
+        float balance=mix(history.a,white,1.-exp(-elapsed*2.7));
         float old=history.r;
         // Exponential response in stops. Daylight settles 90% of a step
         // in ~85 ms closing the iris, ~130 ms opening it in shade.
@@ -244,12 +259,10 @@ export function lightMeter(film,hdr,solar){
         float glare=min(disc,mix(history.g,disc,1.-exp(-elapsed*24.)));
         // Flag short overexposure on exits, using the exposure error
         // rather than scripted distances or a timed white flash.
-        // Ignore small deviations from needles and road texture. Store
-        // the aperture and scaled exposure once for the full-screen pass.
+        // Ignore small deviations from needles and road texture.
         float lag=max(0.,gain-target-.018);
         float iris=smoothstep(.45,.82,gain+.28*glare+1.85*lag);
-        float exposure=1.43*exp2((gain-.42)*1.58);
-        gl_FragColor=vec4(gain,glare,iris,exposure/3.);
+        gl_FragColor=vec4(gain,glare,iris,balance);
       }`
   })
   let last,index=0

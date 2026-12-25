@@ -2,14 +2,15 @@ import * as T from '../vendor/three.module.min.js'
 import {structures,fixture,bulb,landmarks,spacing as baySpacing} from './landmarks.js'
 import {solarPath,weatherTypes} from './sun.js'
 import {atmosphere,pavement} from './weather.js'
-import {spruce,grass,brush,foliage,seasons} from './woods.js'
+import {bark,canopySurvey,forestFloor} from './grove.js'
+import {spruce,alder,grass,brush,foliage,seasons,leafSun} from './woods.js'
 import {course,point,bend,gates,mix,length,grade,bankAngle} from './ride.js'
 
 let seed=2345
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const pick=a=>a[Math.floor(random()*a.length)]
 const box=new T.BoxGeometry(), rock=new T.DodecahedronGeometry(1)
-const trunk=new T.CylinderGeometry(.65,1,1,7)
+const trunk=new T.CylinderGeometry(.49,1,1,8),barkMat=bark()
 // Eroded sandstone columns. Warp a rounded profile in layers, with an
 // unbroken grain pattern around the circumference and darker seams.
 function sandstone(){
@@ -71,19 +72,23 @@ const source={value:new T.Vector4()},aim={value:new T.Vector3()}
 tape.onBeforeCompile=shader=>{
   shader.uniforms.headlamp=source
   shader.uniforms.aim=aim
-  shader.vertexShader='uniform vec4 headlamp; uniform vec3 aim; varying float returned;\n'+shader.vertexShader
+  shader.vertexShader='uniform vec4 headlamp; uniform vec3 aim; varying float returned; varying vec2 signUv;\n'+shader.vertexShader
     .replace('#include <project_vertex>',`
       #include <project_vertex>
+      signUv=uv;
       vec3 path=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz-headlamp.xyz;
       float metres=max(.25,length(path));
       float angle=dot(path/metres,aim);
       float falloff=smoothstep(.57,.94,angle)*(1.-smoothstep(24.,51.,metres));
       returned=headlamp.w*falloff*smoothstep(.8,2.4,metres);
     `)
-  shader.fragmentShader='varying float returned;\n'+shader.fragmentShader
+  shader.fragmentShader='varying float returned; varying vec2 signUv;\n'+shader.fragmentShader
     .replace('#include <opaque_fragment>',`
       float facing=max(0.,dot(normal,normalize(vViewPosition)));
-      outgoingLight+=diffuseColor.rgb*returned*(.28+1.33*facing);
+      vec2 cell=floor(signUv*vec2(67.,83.));
+      float chip=fract(52.982*fract(dot(cell,vec2(.06711,.005837))));
+      float wear=1.-.49*step(.97,chip)-.22*(1.-smoothstep(.0,.18,signUv.y));
+      outgoingLight=(outgoingLight+diffuseColor.rgb*returned*(.28+1.47*facing))*wear;
       #include <opaque_fragment>
     `)
 }
@@ -102,7 +107,8 @@ function batch(parent){
   function finish(){
     for(const [shape,list] of groups){
       const material=shape===reflector?tape:shape===fixture?bulb:shape===crag.geometry?crag.material:
-        shape===plank?timber:shape===grass||shape===spruce||shape===brush?foliage(shape,course.index===2):mat
+        shape===trunk?barkMat:shape===plank?timber:
+        shape===grass||shape===spruce||shape===alder||shape===brush?foliage(shape,course.index===2):mat
       const mesh=new T.InstancedMesh(material.crown??shape,material,list.length)
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
       mesh.castShadow=shape!==fixture && shape!==grass && shape!==brush
@@ -239,11 +245,13 @@ function terrain(scene,shadow){
   grit.colorSpace=T.NoColorSpace
   grit.needsUpdate=true
   const ground=new T.MeshLambertMaterial({map:grit,vertexColors:true,side:T.DoubleSide})
-  const chunks=[]
+  const chunks=[],survey=canopySurvey(length),floor=forestFloor(length)
+  floor.apply(ground)
   const span=structures[course.index]
   for(let start=-32;start<length+56;start+=32){
     const end=start+32, group=new T.Group()
-    chunks.push({start,group})
+    const chunk={start,group}
+    chunks.push(chunk)
     scene.add(group)
     const {put:insert,finish}=batch(group)
     ribbon(group,start,end,road,[[-3,3]])
@@ -257,13 +265,15 @@ function terrain(scene,shadow){
         const built=s>=span.start-2 && s<=span.end+2
         // Keep the random sequence identical in untouched sections.
         const put=(shape,...args)=>{
-          if(!built || shape===spruce || shape===trunk)insert(shape,...args)
+          if(!built || shape===spruce || shape===alder || shape===trunk)insert(shape,...args)
         }
         const yaw=-bend(s).angle
         const at=(d,h=0,t=s)=>point(t,d*side,bank(t,d*side)+h)
         const fence=(side===1 && s>=-6 && s<48) || (s>50 && Math.sin(s*.048+side*1.6)>.43)
         if(fence && s%3===0){
+          if(!built)floor.stain(s,side*3.58,.48,163)
           put(box,at(3.58,.43),'#7a4c32',.14,1.12,.15,yaw)
+          if(!winter)put(box,at(3.58,.084),'#596040',.151,.18,.16,yaw)
           put(box,at(3.58,.92),'#f8deb0',.145,.14,.155,yaw)
           if(s%6===0){
             put(box,at(3.49,.918),'#24282c',.06,.101,.161,yaw)
@@ -281,12 +291,14 @@ function terrain(scene,shadow){
           insert(reflector,point(s,x,.024),winter?'#ffc664':'#fff4c2',.081,.029,.125,yaw,-bankAngle(s),-Math.asin(grade(s)))
         }
         if(!fence && s%9===0){
+          if(!built)floor.stain(s,side*3.28,.39,160)
           put(box,at(3.28,.37),'#faf5d8',.13,.82,.14,yaw)
           put(box,at(3.28,.57),'#263231',.135,.19,.15,yaw)
           put(reflector,at(3.28,.59),'#ff952e',.085,.082,.16,yaw)
         }
         for(let j=0;j<2;j++){
           const d=3.54+random()*4.6,t=s+random(),h=.08+random()**3*.62
+          if(!built)floor.stain(t,d*side,.22+h*2.35,164)
           put(rock,at(d,h*.09,t),winter?'#c5ceda':pick(greens),h*1.6,h*.68,h*1.7,random()*6,.22)
         }
         for(let j=0;j<3;j++){
@@ -300,6 +312,7 @@ function terrain(scene,shadow){
         if(patch>-.51){
           const d=4.05+drift*2.35,h=(.59+patch*.47+drift*.52)*(winter?.78:1)
           const tint=winter?'#c5ceda':season.grass[Math.floor(2.99*drift)]
+          if(!built)floor.stain(s,d*side,1.16,132)
           put(brush,at(d,h*.39),tint,1.96,h,1.96,s*2.39)
         }
         if(!winter){
@@ -347,8 +360,18 @@ function terrain(scene,shadow){
           const t=s+random(),h=(6+random()*12)*(ridge?.65:1),w=h*(.32+random()*.18)
           const twist=random(),tint=pick(season.trees),angle=random()*3
           if((built && d<8.5)||valley||(buildings && Math.abs(offset)<6 && d<12))continue
-          put(trunk,at(d,h*.25-.4,t),'#49332b',w*.035,h*.56+1,w*.035,twist)
-          put(spruce,at(d,h*.5,t),tint,w,h,w,angle)
+          const broad=twist<[.31,.57,.07,.63][course.index]
+          const crown=broad?Math.min(h*.78,w*1.72,d*1.42):w
+          const height=broad?h*.84:h
+          const leaf=broad && !winter?(hollow?(twist<.34?'#ba5621':'#d19132'):ridge?'#b4974b':'#87ad49'):tint
+          survey.plant(t,d,height,crown)
+          floor.stain(t,d*side,.87+w*.26,183)
+          put(trunk,at(d,height*.25-.4,t),broad?'#988677':'#775640',w*.039,height*.56+1,w*.039,twist)
+          put(broad?alder:spruce,at(d,height*.5,t),leaf,crown,height,crown,angle)
+          // Broken limbs and exposed roots along the old forest floor.
+          if(d<9 && j===0 && twist>.64){
+            put(trunk,at(d-.85,.11,t),winter?'#dcecff':'#80775d',.12,2.1,.12,angle,1.39)
+          }
         }
         if(s%3===0){
           const h=10+random()*13
@@ -367,8 +390,9 @@ function terrain(scene,shadow){
       }
     }
     finish()
+    chunk.understory=group.children.filter(obj=>obj.geometry===grass || obj.geometry===brush)
   }
-  return chunks
+  return {chunks,survey}
 }
 export function sign(text,bg,fg){
   const c=document.createElement('canvas')
@@ -406,7 +430,8 @@ function markers(scene){
   finish()
 }
 export function hill(scene,hdr,scuffs){
-  let loaded,land,chunks,span,structure,fill
+  let loaded,land,chunks,span,structure,fill,survey
+  const skyFill=new T.Color(),groundFill=new T.Color(),bounceTint=new T.Color()
   const lamp=new T.PointLight(0xffbf84,0,10.5,1.42)
   scene.add(lamp)
   const shade={scuffs,storm:{value:0},car:new T.Vector4(),lamps:new T.Vector2(),cover:new T.Vector4(),tint:new T.Color(),board:new T.Matrix4(),
@@ -420,6 +445,7 @@ export function hill(scene,hdr,scuffs){
         else if(obj.isMesh){
           resources.add(obj.geometry)
           resources.add(obj.material)
+          if(obj.material.aoMap)resources.add(obj.material.aoMap)
           if(obj.material.normalMap)resources.add(obj.material.normalMap)
           if(obj.material.map)resources.add(obj.material.map)
         }
@@ -428,7 +454,9 @@ export function hill(scene,hdr,scuffs){
     }
     seed=course.seed
     land=new T.Group()
-    chunks=terrain(land,shade)
+    const valley=terrain(land,shade)
+    chunks=valley.chunks
+    survey=valley.survey
     markers(land)
     span=structures[course.index]
     structure=new T.Group()
@@ -445,6 +473,7 @@ export function hill(scene,hdr,scuffs){
     land.matrixWorldAutoUpdate=false
     loaded=course
     day[1]=seasons[course.index].fog
+    bounceTint.set([0x99b266,0xe89b65,0xbbd8ff,0xd19351][course.index])
     last=undefined
   }
   const sky=new T.Group()
@@ -512,7 +541,7 @@ export function hill(scene,hdr,scuffs){
   const up=offset.clone().cross(right).normalize()
   const texel=2*radius/size
   const shadowCenter=new T.Vector3()
-  const ambient=new T.HemisphereLight()
+  const ambient=new T.HemisphereLight(),coolSky=new T.Color(0x9abce3)
   scene.add(sun,sun.target,ambient)
   // Interpolate local civil time. No location or network access required.
   // hour, sky, fog, hemisphere, ground bounce, key light, fill strength, key strength, headlight
@@ -556,7 +585,10 @@ export function hill(scene,hdr,scuffs){
     if(loaded!==course)rebuild()
     for(const c of chunks){
       c.group.visible=c.start>s-126 && c.start<s+172
-      // Only nearby chunks can resolve in an 80px reflection. Layer
+      if(!c.group.visible)continue
+      const detailed=Math.abs(c.start+16-s)<119
+      for(const foliage of c.understory)foliage.visible=detailed
+      // Only nearby chunks can resolve in a 96px reflection. Layer
       // membership changes as the rider crosses a chunk boundary.
       const close=c.start>s-70 && c.start<s+38
       if(c.reflected!==close){
@@ -604,6 +636,9 @@ export function hill(scene,hdr,scuffs){
       const rise=T.MathUtils.smoothstep(hour,5,5.75)*(1-T.MathUtils.smoothstep(hour,19.5,20.5))
       offset.set(path.x,path.y,path.z).lerp(moon,1-rise).setLength(120)
       sun.intensity*=1-.76*rise*(1-path.daylight)
+      leafSun.value.set(path.x,path.y,path.z,air.direct*1.36)
+      skyFill.copy(ambient.color)
+      groundFill.copy(ambient.groundColor)
       illuminating()
       if(hdr)ambient.intensity*=.83
       fill=ambient.intensity
@@ -627,13 +662,16 @@ export function hill(scene,hdr,scuffs){
     const pocket=.5+.5*Math.cos(.034*s+Math.sin(.012*s))
     air.density=haze*(.91+.19*pocket)*(1-.65*enclosed)
     air.scatter=climate.cloud?0:(.81+.38*pocket)*(1-.82*enclosed)
-    scene.environmentIntensity=(.32*(1-lamps)+.065)*(1-.8*enclosed)
+    const shadeLevel=survey.cover(s)*air.daylight*(1-inside)
+    scene.environmentIntensity=(.32*(1-lamps)+.065)*(1-.8*enclosed)*(1-.35*shadeLevel)
+    ambient.color.copy(skyFill).lerp(coolSky,.32*shadeLevel)
+    ambient.groundColor.copy(groundFill).lerp(bounceTint,.38*shadeLevel)
     const spacing=shade.cover.z
     const nearest=span.start+spacing*Math.round((s-span.start)/spacing)
     const falloff=1-T.MathUtils.smoothstep(Math.abs(nearest-s),1.6,Math.min(7,spacing*.5))
     lamp.position.fromArray(point(nearest,0,4.27))
     lamp.intensity=(lamps+span.cover)*falloff*inside*14
-    ambient.intensity=fill*(1-inside*span.cover*.63)
+    ambient.intensity=fill*(1-inside*span.cover*.63)*(1-.23*shadeLevel)
     sky.position.copy(cam.position)
     shadowCenter.fromArray(point(s+33))
     for(const axis of [right,up]){

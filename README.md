@@ -95,7 +95,9 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 ## Project
 
 - `src/tracks.js` defines headings, grades, gates and progression. `src/road.js` builds the active route. `src/ride.js` runs the fixed 120 Hz simulation, split timing and local rankings.
-- `src/sun.js` calculates the daily sun path. `src/optics.js` samples the directional shadow map along each view ray to scatter sunlight through gaps in the canopy. Its light meter adapts exposure to the scene. Reduced motion keeps the exposure steady.
+- `src/woods.js` and `src/grove.js` generate pine and broadleaf canopies, ground cover, bark and contact shading. Tree placement controls how much sky and reflected ground light reach the rider.
+- `src/reflections.js` captures the nearby landscape on High and Ultra. Vehicle paint, glass, helmets and visors filter the reflection according to their finish.
+- `src/sun.js` calculates the daily sun path. `src/optics.js` samples the directional shadow map along each view ray to scatter sunlight through gaps in the canopy. Its light meter adapts exposure and white balance to the scene. Reduced motion keeps the exposure steady.
 - `src/woods.js` draws seasonal foliage textures at startup for the instanced trees, shrubs and grass.
 - `src/weather.js` builds the HDR sky and the wet asphalt material. Reflections use the sky plus nearby objects visible in the frame. `src/water.js` shares the road's drainage map with riding physics, sound and score verification. The road receives soft shadows under the board, planted gloves and soles, and separate light pools from headlamps and tail lamps.
 - `src/optics.js` estimates contact shading from the depth buffer, samples sunlight through the tree shadows and checks how much of the sun is visible to the lens. One moving spotlight follows the nearest car at night.
@@ -104,7 +106,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/aperture.js` renders depth of field and panning blur for Trackside replays.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
 - `src/slides.js` reconstructs skid marks and sparks from the rider’s hand and foot positions.
-- `src/motion.js` draws debris and short, ground-level traces of dust that respond to speed, lean and braking. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
+- `src/drift.js` animates leaves, insects, flocks and precipitation from the recording clock. `src/motion.js` draws debris and short, ground-level traces of dust that respond to speed, lean and braking. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/pose.js` shares the rider's joint positions, road alignment and vehicle dimensions with `src/contact.js`. Collision checks use the moving limbs, helmet, torso and board wheels against individual tyres and panels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.

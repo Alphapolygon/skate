@@ -667,6 +667,7 @@ function prepareRide(){
   const preview=ride(()=>.5)
   Object.assign(preview.p,{s:structures[course.index].start-18,v:32,tuck:1,lean:.68})
   preview.off=.4
+  preview.time=1
   for(const lift of [false,true]){
     const car=preview.fleet.find(c=>c.lift===lift)
     preview.starts[car.order]={time:0,s:preview.p.s+(lift?18:9)}

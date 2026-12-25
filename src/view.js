@@ -5,11 +5,11 @@ import {vehicles} from './vehicles.js'
 import {lens} from './lens.js'
 import {shot} from './replay.js'
 import {cloth} from './apparel.js'
-import {breeze} from './woods.js'
+import {breeze,windWake} from './woods.js'
 import {hill} from './hill.js'
 import {ghost} from './ghost.js'
 import {rider} from './rider.js'
-import {drift,rainfall} from './drift.js'
+import {drift,rainfall,birds} from './drift.js'
 import {wheelSpray} from './spray.js'
 import {waterDepth} from './water.js'
 import {seam,rainExposure} from './landmarks.js'
@@ -39,7 +39,7 @@ export function view(canvas){
   const effects=new T.Group()
   const animate=motion(cam,effects)
   const scatter=spray(scene)
-  const air=drift(scene,renderer)
+  const air=drift(scene,renderer),flock=birds(scene)
   const rain=rainfall(scene)
   const tracks=dust(scene)
   const wake=wheelSpray(scene)
@@ -75,6 +75,8 @@ export function view(canvas){
     pip.pose(player===pip?p:null,time,fall)
     kit.pose(player===kit?p:null,time,fall)
     player.head.visible=!helmet
+    const base=player.base.position
+    windWake.value.set(base.x,base.y,base.z,opts.calm||fall||menu?0:clamp(p.v/31,0,1))
     shadow(fall?null:rival,p,nearby)
     lamp.position.fromArray(point(s+.22,p.x,1.32))
     lamp.target.position.fromArray(point(s+9,p.x*.8+p.lean*.42,.26))
@@ -120,7 +122,10 @@ export function view(canvas){
       from=player.head.localToWorld(mount.set(0,.194-.027*p.tuck,.041-.068*p.tuck)).toArray()
       if(still)from=point(s-.61,p.x,.74)
       else{
-        from[1]-=.033*p.drag*speed
+        // Distance locks small road vibrations to the same patch on a
+        // replay. Keep their amplitude below a pixel at cruise speed.
+        const buzz=(Math.sin(s*3.1)+.46*Math.sin(s*5.61+1.3))*speed*(.65+.35*p.drag)
+        from[1]+=.0034*buzz-.033*p.drag*speed
         const distance=seam(s)
         if(Number.isFinite(distance)){
           const axle=Math.min(Math.abs(distance+.35),Math.abs(distance-.55))
@@ -184,7 +189,8 @@ export function view(canvas){
     }
     traffic.lights(cam,light,quality)
     lamp.intensity=light*(fall?29:39)
-    air(s,time,cam,light,!opts.calm && !wet,player,nearby)
+    air(s,time,cam,light,!opts.calm && !wet,player,nearby,menu?0:p.v)
+    flock(frames,r,!opts.calm && !wet && !menu && light<.4,prepare)
     rain(s,time,menu||fall||fixed?0:p.v,light,wet && !opts.calm)
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && (prepare||mode==='ride'||mode==='replay' && !trackside))
@@ -196,7 +202,9 @@ export function view(canvas){
       if(wet)surface.rain=outside
       surface.water=waterDepth(s,p.x,wet)*(wet?1:outside)
     }
-    wake(frames,r,wet,light,!opts.calm && !menu && !prepare,fixed)
+    // The first residual pool can be just twelve metres from the line.
+    // Upload the spray shader during the hidden warm-up frame.
+    wake(prepare?[r]:frames,r,wet||prepare,light,prepare||(!opts.calm && !menu),fixed)
     tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm,wet,nearby)
     if(trackside){
       cam.updateMatrixWorld()
@@ -219,7 +227,7 @@ export function view(canvas){
     for(const root of scene.children){
       if(root.visible && root.matrixWorldAutoUpdate)root.updateMatrixWorld()
     }
-    if(!prepare)probe(s,time,quality,!helmet || !!nearby)
+    if(!prepare)probe(p,time,quality,helmet,nearby,hour)
     const onboard=!menu && !trackside && !fall
     const glass=wet && !opts.calm?{
       amount:rainExposure(s,true)*(onboard?1:.62),

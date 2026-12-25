@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js'
 
-import {localSky,reflectionStrength} from './reflections.js'
+import {localSky,reflectionStrength,clearcoat,coatedLight} from './reflections.js'
 import {cloth} from './apparel.js'
 
 const {sin,cos,PI}=Math
@@ -60,6 +60,7 @@ function lacquer(kit){
   map.anisotropy=4
   const enamel=new T.MeshPhysicalMaterial({map,roughness:.34,clearcoat:1,clearcoatRoughness:.17})
   enamel.onBeforeCompile=shader=>{
+    clearcoat(shader,.21)
     shader.uniforms.cloth=cloth
     shader.fragmentShader='uniform vec3 cloth;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
@@ -90,6 +91,7 @@ function shield(){
       uniform sampler2D dome;
       uniform samplerCube localSky;
       uniform float reflectionStrength;
+      ${coatedLight}
       void main(){
         vec3 N=normalize(normalW),V=normalize(eye);
         vec3 ray=reflect(-V,N);
@@ -103,8 +105,10 @@ function shield(){
         tint+=.13*exp(-abs(ray.y-.55)*14.);
         vec3 color=vec3(.005,.009,.017)+sky*(tint*(.48+.38*rim)+glint*.93+rim*.17);
         if(reflectionStrength>0.){
-          vec3 local=textureCube(localSky,ray).rgb;
-          color=color*.48+local*vec3(.29,.344,.39)*(.75+.6*rim);
+          vec3 local=scenery(ray,.009+.019*rim);
+          // The lower edge of the shield has a slightly warmer laminate.
+          local*=mix(vec3(1.09,.93,.81),vec3(.87,1.03,1.1),smoothstep(-.4,.28,N.y));
+          color=color*.48+local*vec3(.29,.344,.39)*(.87+.84*rim);
         }
         gl_FragColor=vec4(color,1.);
       }`
