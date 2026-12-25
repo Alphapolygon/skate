@@ -6,7 +6,18 @@
   <meta name="theme-color" content="#122521">
   <title>Keep Rolling — The Mill Road</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23d3fe32'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23102122'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=trial-1">
+  <script type="importmap">
+    {"imports":{
+      "./src/ride.js":"./src/ride.js?v=trial-1",
+      "./src/audio.js":"./src/audio.js?v=trial-1",
+      "./src/view.js":"./src/view.js?v=trial-1",
+      "./src/hill.js":"./src/hill.js?v=trial-1",
+      "./src/rider.js":"./src/rider.js?v=trial-1",
+      "./src/motion.js":"./src/motion.js?v=trial-1",
+      "./src/crash.js":"./src/crash.js?v=trial-1"
+    }}
+  </script>
 </head>
 <body>
   <canvas id="world"></canvas>
@@ -53,6 +64,6 @@
     <section role="dialog" aria-modal="true" aria-labelledby="heading" id="panel"></section>
   </div>
   <div id="load">LOADING THE HILL…</div>
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js?v=trial-1"></script>
 </body>
 </html>
