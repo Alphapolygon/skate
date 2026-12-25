@@ -223,7 +223,7 @@ export function lens(renderer){
   })
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),shader)
   screen.add(quad)
-  return (scene,cam,t,speed,night,still,rush,boost,focus)=>{
+  return (scene,cam,t,speed,night,still,rush,boost,focus,prepare)=>{
     renderer.getDrawingBufferSize(size)
     film.setSize(size.x,size.y)
     const p=cam.projectionMatrix.elements
@@ -236,6 +236,10 @@ export function lens(renderer){
     uniforms.adapt.value=still?0:1
     renderer.setRenderTarget(film)
     renderer.render(scene,cam)
+    if(prepare){
+      renderer.setRenderTarget(null)
+      return
+    }
     const {air,sunDir}=scene.userData
     source.copy(sunDir).transformDirection(cam.matrixWorldInverse)
     if(source.z<-.01 && air.daylight>0){

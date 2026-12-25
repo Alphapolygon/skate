@@ -41,7 +41,7 @@ export function view(canvas){
   window.addEventListener('resize',resize)
   resize()
   return function draw({mode,r,time,opts,hour,verges,pass,rival,rate=1}){
-    const menu=mode==='menu'
+    const menu=mode==='menu',prepare=mode==='prepare'
     const p=r.p,s=p.s
     const nearby=traffic.place(r)
     if(impact?.start!==r.crash?.start || (r.crash && r.crash.age<impact.age)){
@@ -143,8 +143,9 @@ export function view(canvas){
     lamp.intensity=light*(fall?29:39)
     air(s,time,cam,light,!opts.calm,player)
     if(effects.parent!==player.base)player.base.add(effects)
-    animate(p,time,r.off,!fall && !opts.calm && (mode==='ride'||mode==='replay' && !trackside))
-    scatter(s,opts.calm || impact?.vehicle!=null?null:impact)
+    animate(p,time,r.off,!fall && !opts.calm && (prepare||mode==='ride'||mode==='replay' && !trackside))
+    const debris=opts.calm || impact?.vehicle!=null?null:impact
+    scatter(s,prepare?{age:.22,v:p.v,side:1}:debris)
     tracks(player.contacts,r.time,cam,!menu && !opts.calm,light)
     if(trackside){
       cam.updateMatrixWorld()
@@ -161,6 +162,6 @@ export function view(canvas){
           Math.min(rate,1)*p.v*cam.projectionMatrix.elements[5]/(2*focus.depth*210))
       }
     }
-    capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null)
+    capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare)
   }
 }

@@ -1,3 +1,4 @@
+import {structures} from './landmarks.js'
 import {chart} from './map.js'
 import {tracks,unlockedThrough} from './tracks.js'
 import {rankings} from './scores.js'
@@ -201,7 +202,9 @@ function transition(next){
 }
 function chooseTrack(i){
   if(!Number.isInteger(i) || i<0 || i>unlocked())return
+  const changed=i!==course.index
   selectTrack(i)
+  if(changed)prepareRide()
   scores=boards[i]
   save('track',i)
   gateIcons.forEach((g,j)=>g.style.left=gates[j].s/length*100+'%')
@@ -594,18 +597,18 @@ function frame(now){
   }
   requestAnimationFrame(frame)
 }
-// Force the first paint, glass, running lights and wind shaders to link
-// under the loading screen, instead of during the first blind corner.
+// Render a throwaway frame near the landmark to upload its geometry and
+// link vehicle, structure and debris shaders before the first ride or replay.
 // No score ticket, recording, game clock or user input is involved.
 function prepareRide(){
   const preview=ride(()=>.5)
-  Object.assign(preview.p,{v:32,tuck:1,lean:.68})
+  Object.assign(preview.p,{s:structures[course.index].start-18,v:32,tuck:1,lean:.68})
   preview.off=.4
   for(const lift of [false,true]){
     const car=preview.fleet.find(c=>c.lift===lift)
-    preview.starts[car.order]={time:0,s:lift?18:9}
+    preview.starts[car.order]={time:0,s:preview.p.s+(lift?18:9)}
   }
-  draw({mode:'ride',r:preview,time:1,opts:{...opts,camera:'Low chase'},hour:23})
+  draw({mode:'prepare',r:preview,time:1,opts:{...opts,camera:'Low chase'},hour:23})
 }
 mute()
 home()
