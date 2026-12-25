@@ -36,7 +36,7 @@ export function view(canvas){
   return function draw({mode,r,time,opts,hour,verges}){
     const menu=mode==='menu'
     const p=r.p,s=p.s
-    const nearby=traffic(r)
+    const nearby=traffic.place(r)
     if(impact?.start!==r.crash?.start || (r.crash && r.crash.age<impact.age)){
       simulateFall=r.crash?tumble(r.crash):null
     }
@@ -124,8 +124,9 @@ export function view(canvas){
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
-    const light=update(s,hour,cam,nearby)
-    lamp.intensity=light*26
+    const light=update(s,hour,cam,nearby,player,fall)
+    traffic.lights(cam,light)
+    lamp.intensity=light*15
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && mode==='ride')
     scatter(s,opts.calm || impact?.vehicle!=null?null:impact)

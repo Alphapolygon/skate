@@ -37,9 +37,10 @@ export function lens(renderer){
   })
   const perspective={value:new T.Vector4()}
   const rays=shafts(film,perspective,compact)
-  const meter=lightMeter(film,hdr)
+  const source=new T.Vector3(),solar={value:new T.Vector4()}
+  const meter=lightMeter(film,hdr,solar)
   const uniforms={
-    beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},daylight:{value:0},
+    solar,beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},daylight:{value:0},
     viewToWorld:{value:new T.Matrix3()},airTint:{value:new T.Color()},sunTint:{value:new T.Color()},
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
     bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
@@ -108,6 +109,25 @@ export function lens(renderer){
       uniform vec3 airTint,sunTint,sunDir;
       uniform float density,farClip;
       ${scatterGLSL}
+      uniform vec4 solar;
+      vec3 lensLight(vec2 uv,float disc){
+        float power=daylight*disc;
+        if(power<.001)return vec3(0.);
+        vec2 aspect=vec2(resolution.x/resolution.y,1.);
+        vec2 q=(uv-solar.xy)*aspect;
+        float r=length(q);
+        // Warm veiling light, a restrained horizontal streak and a faint
+        // internal reflection on the optical axis opposite the source.
+        vec3 veil=sunTint*(.087*exp(-2.8*r)+.26*exp(-15.*r));
+        veil+=sunTint*.083*exp(-abs(q.y)*148.-abs(q.x)*6.);
+        vec2 axis=(solar.xy-.5)*aspect;
+        vec2 p=(uv-.5)*aspect;
+        float ring=length(p+axis*.68);
+        float ghost=1.-smoothstep(.043,.082,ring);
+        float glint=1.-smoothstep(.009,.027,length(p+axis*.32));
+        veil+=adapt*(vec3(.008,.025,.02)*ghost+vec3(.038,.024,.009)*glint);
+        return veil*power;
+      }
       // Integrate an exponentially thinning layer along the sightline.
       // Looking down into the valley crosses denser air than looking up
       // at a crest. The sky dome leaves depth at the far clip plane.
@@ -154,17 +174,18 @@ export function lens(renderer){
         glow+=.17*(texture2D(bloom,uv+vec2(stride.x,0.)).rgb+texture2D(bloom,uv-vec2(stride.x,0.)).rgb
                   +texture2D(bloom,uv+vec2(0.,stride.y)).rgb+texture2D(bloom,uv-vec2(0.,stride.y)).rgb);
         col+=glow*(.28+night*.31);
-        col=aerialPerspective(eye,col)+sunlight(uv,eye);
+        col=lightField(uv,eye,aerialPerspective(eye,col));
         // Slightly cool overexposed highlights, with less contrast after dark.
-        float level=texture2D(gain,vec2(.5)).r;
-        float exposure=mix(1.34+adapt*(level-.5)*.81,1.08,night);
+        vec2 meter=texture2D(gain,vec2(.5)).rg;
+        col+=lensLight(uv,meter.g);
+        float exposure=mix(1.34,1.08,night)+adapt*(meter.r-.5)*mix(.81,.23,night);
         col*=exposure*(1.-edge*edge*.39);
         col*=mix(vec3(1.),vec3(.99,1.04,1.12),smoothstep(.15,.83,col.g));
         if(wake+boost>0.){
           float line=atan(d.y,abs(d.x))*46.;
           float threads=pow(max(0.,sin(line)*cos(line*.37)),6.);
           col+=boost*vec3(.75,1.,.51)*(.05+.35*threads)*smoothstep(.3,1.,edge);
-            col+=wake*vec3(.69,.88,1.)*(.105+.60*threads)*smoothstep(.15,.95,edge);
+          col+=wake*vec3(.69,.88,1.)*(.105+.60*threads)*smoothstep(.15,.95,edge);
         }
         // Soft shoulder retains colour in sunlit paint and pale fabric.
         vec3 highlight=max(vec3(0.),col-.66);
@@ -195,12 +216,17 @@ export function lens(renderer){
     uniforms.adapt.value=still?0:1
     renderer.setRenderTarget(film)
     renderer.render(scene,cam)
+    const {air,sunDir}=scene.userData
+    source.copy(sunDir).transformDirection(cam.matrixWorldInverse)
+    if(source.z<-.01 && air.daylight>0){
+      const x=-.5*p[0]/source.z,y=-.5*p[5]/source.z
+      solar.value.set(.5+x*source.x,.5+y*source.y,x*.016,y*.016)
+    }else solar.value.set(-1,-1,0,0)
     const level=meter.next(t)
     quad.material=meter.material
     renderer.setRenderTarget(level)
     renderer.render(screen,camera)
     uniforms.gain.value=level.texture
-    const {air,sunDir}=scene.userData
     uniforms.viewToWorld.value.setFromMatrix4(cam.matrixWorld)
     uniforms.sunDir.value.copy(sunDir).normalize()
     uniforms.airTint.value.copy(air.color)
@@ -208,13 +234,11 @@ export function lens(renderer){
     uniforms.density.value=air.density
     uniforms.farClip.value=cam.far
     uniforms.daylight.value=air.daylight
-    if(air.daylight>0){
-      rays.setup(size,cam,air.shadow)
-      uniforms.beamPixel.value.set(1/rays.grid.width,1/rays.grid.height)
-      quad.material=rays.material
-      renderer.setRenderTarget(rays.grid)
-      renderer.render(screen,camera)
-    }
+    rays.setup(size,cam,air.shadow,air.daylight)
+    uniforms.beamPixel.value.set(1/rays.grid.width,1/rays.grid.height)
+    quad.material=rays.material
+    renderer.setRenderTarget(rays.grid)
+    renderer.render(screen,camera)
     bloom.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4))
     quad.material=blur
     renderer.setRenderTarget(bloom)

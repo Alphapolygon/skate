@@ -304,7 +304,8 @@ function markers(scene){
 }
 export function hill(scene,hdr){
   let loaded,land,chunks
-  const carShadow=new T.Vector4()
+  const shade={car:new T.Vector4(),lamps:new T.Vector2(),board:new T.Matrix4(),
+    limbs:Array.from({length:4},()=>new T.Vector2()),grounded:new T.Vector2()}
   function rebuild(){
     if(land){
       scene.remove(land)
@@ -321,7 +322,7 @@ export function hill(scene,hdr){
     }
     seed=course.seed
     land=new T.Group()
-    chunks=terrain(land,carShadow)
+    chunks=terrain(land,shade)
     markers(land)
     scene.add(land)
     loaded=course
@@ -395,11 +396,25 @@ export function hill(scene,hdr){
   scene.userData.air=air
   const illuminating=atmosphere(scene,sky,offset,hdr)
   let last,lamps
-  return (s,hour,cam,nearby)=>{
+  return (s,hour,cam,nearby,player,fall)=>{
+    // Express the road and the four touch points in the same frame.
+    // The projected shadows then follow bank changes without clipping.
+    const anchor=fall?player.base:player.deck
+    anchor.updateWorldMatrix(true,false)
+    shade.board.copy(anchor.matrixWorld).invert()
+    shade.grounded.set(fall?Math.max(.05,1-fall.hip.y):1,fall?0:1)
+    player.contacts.forEach((v,i)=>{
+      if(!v)shade.limbs[i].set(5,5)
+      else{
+        const q=v.clone().applyMatrix4(shade.board)
+        shade.limbs[i].set(q.x,q.z)
+      }
+    })
     if(nearby){
       const {car,gap}=nearby
-      carShadow.set(car.x,s+gap,car.width,car.half)
-    }else carShadow.set(0,-100,1,1)
+      shade.car.set(car.x,s+gap,car.width,car.half)
+      shade.lamps.x=Math.sign(car.speed)
+    }else shade.car.set(0,-100,1,1)
     if(loaded!==course)rebuild()
     for(const c of chunks)c.group.visible=c.start>s-126 && c.start<s+172
     if(hour!==last){
@@ -427,6 +442,7 @@ export function hill(scene,hdr){
       right.set(0,1,0).cross(offset).normalize()
       up.copy(offset).cross(right).normalize()
     }
+    shade.lamps.y=nearby?lamps*(1-T.MathUtils.smoothstep(Math.abs(nearby.gap),13,20)):0
     sky.position.copy(cam.position)
     shadowCenter.fromArray(point(s+33))
     for(const axis of [right,up]){

@@ -128,17 +128,8 @@ export function rider(scene,kit){
   const head=helmet(torso,kit)
   head.scale.setScalar(.76)
   const arms=[arm(body,-1,coat),arm(body,1,coat)]
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=96
-  const ctx=canvas.getContext('2d')
-  const grad=ctx.createRadialGradient(48,48,0,48,48,48)
-  grad.addColorStop(0,'rgba(9,12,25,.89)');grad.addColorStop(.58,'rgba(9,12,20,.62)');grad.addColorStop(1,'rgba(9,12,25,0)')
-  ctx.fillStyle=grad;ctx.fillRect(0,0,96,96)
-  const contact=new T.Mesh(new T.PlaneGeometry(1.34,2.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}))
-  contact.rotation.x=-Math.PI/2;contact.position.y=.024
-  base.add(contact)
   const contacts=[]
-  return {base,head,contacts,pose(p,time,fall){
+  return {base,head,deck,contacts,pose(p,time,fall){
     deck.visible=base.visible=!!p
     if(!p)return
     if(fall){
@@ -152,12 +143,10 @@ export function rider(scene,kit){
       torso.position.set(0,0,0)
       head.position.set(0,.554,.476)
       head.rotation.set(0,0,0)
-      contact.material.opacity=Math.max(.12,1-hip.y)
     }else{
       posture(p,time,base,body,torso,head)
       deck.position.copy(base.position)
       deck.quaternion.copy(base.quaternion).multiply(body.quaternion)
-      contact.material.opacity=1
     }
     torso.updateMatrix()
     arms.forEach((move,i)=>contacts[i]=move(p,torso,fall?.joints[i]))

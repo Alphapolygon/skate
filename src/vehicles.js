@@ -277,19 +277,78 @@ function build(scene,model){
     if(!body.visible)return
     vehiclePose(body,car,d,axle)
     for(const wheel of wheels)wheel.rotation.x=-Math.abs(d-start)/r
+    return body
+  }
+}
+
+// Small, depth-tested halos at the actual lenses. Fade across the side
+// of the car so a lamp never shines through the body or follows the camera.
+function halos(scene){
+  const n=96,data=new Uint8Array(n*n*4)
+  for(let i=0;i<n*n;i++){
+    const x=(i%n+.5)*2/n-1,y=(Math.floor(i/n)+.5)*2/n-1
+    const radius=Math.hypot(x,y)
+    const streak=Math.exp(-Math.abs(y)*47-Math.abs(x)*2.8)
+    const a=(Math.exp(-radius*5.2)+.32*streak)*Math.max(0,1-radius*radius)
+    data.set([255,255,255,Math.min(255,a*255)],i*4)
+  }
+  const map=new T.DataTexture(data,n,n)
+  map.magFilter=T.LinearFilter
+  map.needsUpdate=true
+  const material=new T.SpriteMaterial({map,blending:T.AdditiveBlending,transparent:true,depthWrite:false})
+  const lenses=[new T.Sprite(material),new T.Sprite(material)]
+  scene.add(...lenses)
+  const eye=new T.Vector3()
+  return (source,cam,night)=>{
+    const active=!!source && night>.005
+    for(const lens of lenses)lens.visible=active
+    if(!active)return
+    const {body,car,gap}=source
+    body.worldToLocal(eye.copy(cam.position))
+    const front=eye.z<0,truck=car.lift
+    const facing=Math.abs(eye.z)/Math.max(.001,eye.length())
+    const amount=T.MathUtils.smoothstep(facing,.45,.96)*(1-T.MathUtils.smoothstep(Math.abs(gap),30,56))
+    material.opacity=amount*night
+    if(front)material.color.setRGB(1.7,1.43,.95)
+    else material.color.setRGB(1.18,.029,.008)
+    for(const [i,lens] of lenses.entries()){
+      const x=truck?.905:front?.74:.788
+      body.localToWorld(lens.position.set((i?1:-1)*x,truck?1.72:1,(front?-1:1)*(car.half+.11)))
+      const w=front?2.36:1.55
+      lens.scale.set(w,w*.78,1)
+    }
   }
 }
 
 export function vehicles(scene){
   const fleetModels=models.map(car=>build(scene,car))
-  return run=>{
+  // Pool a single broad headlight for the closest moving car. Keep the
+  // light count stable across dusk, retries and vehicle changes.
+  const beam=new T.SpotLight(0xffedc1,0,31,.49,.82,1.48)
+  scene.add(beam,beam.target)
+  const glow=halos(scene)
+  let source
+  function place(run){
     let nearest
+    source=null
     const s=run.p.s
     for(const car of run.fleet){
       const d=position(car,run),gap=d-s
-      fleetModels[car.id](car,d,s,run.starts[car.order]?.s)
+      const body=fleetModels[car.id](car,d,s,run.starts[car.order]?.s)
+      if(body && Math.abs(gap)<Math.abs(source?.gap??56))source={body,car,gap}
       if(Math.abs(gap)<Math.abs(nearest?.gap??20))nearest={car,gap}
     }
     return nearest
   }
+  function lights(cam,light){
+    glow(source,cam,light)
+    beam.intensity=0
+    if(source && light>0){
+      const {car,body,gap}=source
+      body.localToWorld(beam.position.set(0,car.lift?1.71:1,-car.half-.02))
+      body.localToWorld(beam.target.position.set(0,.08,-car.half-8.8))
+      beam.intensity=light*117*(1-T.MathUtils.smoothstep(Math.abs(gap),26,56))
+    }
+  }
+  return {place,lights}
 }

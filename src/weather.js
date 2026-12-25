@@ -118,10 +118,19 @@ const moisture=drainage()
 export function pavement(map,dry,shadow){
   const m=new T.MeshStandardMaterial({map,color:0xcac8c7})
   m.onBeforeCompile=shader=>{
-    shader.uniforms.underbody={value:shadow}
+    shader.uniforms.underbody={value:shadow.car}
+    shader.uniforms.toBoard={value:shadow.board}
+    shader.uniforms.grounded={value:shadow.grounded}
+    shader.uniforms.limbPoints={value:shadow.limbs}
+    shader.vertexShader='uniform mat4 toBoard; varying vec2 boardPos;\n'+shader.vertexShader
+      .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        boardPos=(toBoard*modelMatrix*vec4(transformed,1.)).xz;
+      `)
+    shader.uniforms.lamps={value:shadow.lamps}
     shader.uniforms.pools={value:moisture}
     shader.uniforms.rain={value:dry?.62:1}
-    shader.fragmentShader='uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform vec2 limbPoints[4],grounded; varying vec2 boardPos; uniform vec2 lamps; uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         vec2 st=vMapUv*vec2(1.,.107);
         float water=texture2D(pools,st).r*.74+texture2D(pools,st*vec2(1.7,.58)+.23).r*.26;
@@ -138,6 +147,35 @@ export function pavement(map,dry,shadow){
         float contact=(1.-smoothstep(.59,1.34,delta.x))*(1.-smoothstep(.67,1.17,delta.y));
         vec2 axle=(delta-vec2(.85,.66))*vec2(2.4,4.);
         outgoingLight*=1.-.52*contact-.32*exp(-dot(axle,axle)*3.);
+        if(lamps.y>0.){
+          // A pair of warm footprints and a shorter red spill on the
+          // trailing side follow the banked road beneath the bumpers.
+          float along=(vMapUv.y*6.-underbody.y)*lamps.x;
+          float endGap=abs(along)-underbody.w;
+          float y=max(0.,endGap);
+          float lampX=abs(delta.x-.74)*underbody.z;
+          float reach=smoothstep(-.32,1.85,endGap);
+          float beam=lampX/(.51+.19*y);
+          float pool=exp(-beam*beam-.14*y)*reach;
+          float red=exp(-lampX*lampX*1.72-.93*y)*smoothstep(-.54,.18,endGap);
+          vec3 spill=along>0.?pool*vec3(3.2,2.7,1.95):red*vec3(1.47,.038,.006);
+          outgoingLight+=lamps.y*spill*(diffuseColor.rgb+wet*.23);
+        }
+        if(dot(boardPos,boardPos)<2.56){
+          vec2 offset=boardPos-vec2(0.,.09);
+          vec2 broad=offset*vec2(2.85,1.52);
+          vec2 narrow=offset*vec2(5.15,1.92);
+          float occlusion=grounded.x*.42*exp(-dot(broad,broad));
+          occlusion+=grounded.y*.55*exp(-dot(narrow,narrow));
+          vec2 bearing=(abs(boardPos-vec2(0.,.10))-vec2(.153,.45))*vec2(13.,10.);
+          occlusion+=grounded.y*.64*exp(-dot(bearing,bearing));
+          for(int i=0;i<4;i++){
+            vec2 q=(boardPos-limbPoints[i])*(i<2?vec2(11.,8.5):vec2(10.,6.5));
+            occlusion+=.68*exp(-dot(q,q));
+          }
+          outgoingLight*=1.-min(.91,occlusion);
+          wet*=1.-min(1.,occlusion*1.52);
+        }
         #include <opaque_fragment>
         gl_FragColor.a=1.-wet;
       `)
