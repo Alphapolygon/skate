@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {point,bend,gates,mix,length} from './ride.js'
+import {point,bend,gates,mix,length,grade,bankAngle} from './ride.js'
 
 let seed=2345
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
@@ -92,7 +92,7 @@ function terrain(scene){
   const line=new T.MeshLambertMaterial({color:0xfff8d8})
   const ground=new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})
   const chunks=[]
-  for(let start=-32;start<768;start+=32){
+  for(let start=-32;start<length+56;start+=32){
     const end=start+32, group=new T.Group()
     chunks.push({start,group})
     scene.add(group)
@@ -148,7 +148,7 @@ function terrain(scene){
           const h=7+random()*14
           put(cone,at(18+random()*8,h*.36),'#25574e',3,h,3,random())
         }
-        if((s%9===0 && bend(s).curve*side<-.024) || side===-1 && s===12){
+        if((s%9===0 && bend(s).curve*side<-.013) || side===-1 && s===12){
           put(box,at(3.68,.7),'#373532',.08,1.45,.08,yaw)
           const a=at(3.68,1.34), face=yaw-side*.32
           put(box,a,'#232a23',.78,.93,.08,face)
@@ -183,7 +183,7 @@ function markers(scene){
       put(box,point(s,side*3.13,2.1),'#d0ff35',.19,1.25,.19,yaw)
     }
     for(let n=0;n<16;n++)for(let row=0;row<(i===3?3:1);row++){
-      if(i===3 || n%2===0)put(box,point(s+row*.36,(n-7.5)*.37,.022),(n+row)%2?'#222938':'#ffffff',.37,.016,.36,yaw,-bend(s).curve*1.35,Math.atan(.09))
+      if(i===3 || n%2===0)put(box,point(s+row*.36,(n-7.5)*.37,.022),(n+row)%2?'#222938':'#ffffff',.37,.016,.36,yaw,-bankAngle(s),-Math.asin(grade(s)))
     }
     const banner=new T.Mesh(new T.PlaneGeometry(3,.75),sign(i===3?'FINISH':'0'+(i+1)+'   '+name.toUpperCase(),'#d4ff39','#101d20'))
     banner.position.fromArray(point(s,0,3.28))
@@ -246,7 +246,7 @@ export function hill(scene){
   // hour, sky, fog, hemisphere, ground bounce, key light, fill strength, key strength, headlight
   const dark=['#122346','#203765','#87b6ff','#8365b2','#87aaff',.93,1.13,1]
   const dawn=['#ea9581','#fac4ac','#fdd1cf','#d98786','#ffab74',1.25,1.8,.4]
-  const day=['#92dafa','#bde6e7','#e3f2ff','#fde2c4','#ffedd0',1.55,2.55,0]
+  const day=['#d9f6ff','#d3efff','#daecff','#ffdbb6','#fff5e0',.95,5.25,0]
   const evening=['#a172a5','#ffc3a0','#ecbce5','#d88270','#ffac54',1.17,2,.34]
   const palette=[[0,...dark],[5,...dark],[6.5,...dawn],[9,...day],[16,...day],
     [18.5,...evening],[20.5,...dark],[24,...dark]]

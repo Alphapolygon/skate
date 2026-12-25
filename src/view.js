@@ -1,15 +1,18 @@
 import * as T from '../vendor/three.module.min.js'
 import {point,bend,clamp} from './ride.js'
+import {lens} from './lens.js'
+import {shot} from './replay.js'
 import {hill} from './hill.js'
 import {rider} from './rider.js'
-import {motion,spray} from './motion.js'
+import {motion,spray,dust} from './motion.js'
 import {tumble} from './crash.js'
 
 export function view(canvas){
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
+  const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.035,300)
+  const capture=lens(renderer)
   const update=hill(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
   const mount=new T.Vector3()
@@ -17,6 +20,7 @@ export function view(canvas){
   const effects=new T.Group()
   const animate=motion(cam,effects)
   const scatter=spray(scene)
+  const tracks=dust(scene)
   scene.add(cam)
   const lamp=new T.PointLight(0xffdfae,0,20,1.3)
   scene.add(lamp)
@@ -27,15 +31,15 @@ export function view(canvas){
   }
   window.addEventListener('resize',resize)
   resize()
-  return function draw({mode,r,time,opts,hour}){
+  return function draw({mode,r,time,opts,hour,verges}){
     const menu=mode==='menu'
     const p=r.p,s=p.s
-    if(impact!==r.crash){
-      impact=r.crash
-      simulateFall=impact?tumble(impact):null
+    if(impact?.start!==r.crash?.start || (r.crash && r.crash.age<impact.age)){
+      simulateFall=r.crash?tumble(r.crash):null
     }
+    impact=r.crash
     const fall=impact?simulateFall(impact.age):null
-    const helmet=!menu && !fall && opts.camera==='Helmet'
+    const helmet=mode!=='replay' && !menu && !fall && opts.camera==='Helmet'
     const player=opts.rider==='Kit'?kit:pip
     pip.pose(player===pip?p:null,time,fall)
     kit.pose(player===kit?p:null,time,fall)
@@ -58,19 +62,24 @@ export function view(canvas){
       to=point(focus,hip.x*.78,.47+hip.y*.53)
       roll=side*(kick*.18+(opts.calm?0:.045*Math.sin(t*2.7)))
       lamp.position.fromArray(point(focus-1,0,3))
+    }else if(mode==='replay'){
+      const cut=shot(p,vertical,opts.calm,verges)
+      cam.fov=cut.fov
+      from=cut.from
+      to=cut.to
     }else if(helmet){
       // Follow the top mount, but look along the road instead of inheriting
       // the head's full yaw during a quick left-to-right transition.
       const {curve}=bend(s),still=opts.calm
-      const speed=clamp((p.v-5)/8,0,1)
+      const speed=clamp((p.v-9)/25,0,1)
       cam.fov=(vertical?91:72)+(still?5:10*speed)
       from=player.head.localToWorld(mount.set(0,.196,.082-.067*p.tuck)).toArray()
       if(still)from=point(s-.61,p.x,.74)
-      to=point(s+5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck)
-      roll=still?0:-curve*1.18-p.lean*.072
+      to=point(s+8.5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck)
+      roll=still?0:-curve*2.9-p.lean*.072
     }else{
       const high=opts.camera==='High chase',still=opts.calm
-      const f=clamp((p.v-5)/8,0,1)
+      const f=clamp((p.v-9)/25,0,1)
       cam.fov=(vertical?77:62)+(still?5:12*f)
       const gap=high?4.7:2.68
       const ahead=high?6.5:5.8
@@ -85,8 +94,9 @@ export function view(canvas){
     const light=update(s,hour,cam)
     lamp.intensity=light*26
     if(effects.parent!==player.base)player.base.add(effects)
-    animate(p,time,r.off,light>.5,!fall && !opts.calm && mode==='ride')
+    animate(p,time,r.off,!fall && !opts.calm && mode==='ride')
     scatter(s,opts.calm?null:impact)
-    renderer.render(scene,cam)
+    tracks(player.contacts,r.time,cam,!menu && !opts.calm)
+    capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm)
   }
 }

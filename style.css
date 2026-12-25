@@ -135,3 +135,13 @@ footer{gap:24px}
  footer{bottom:2.5vh}
 }
 @media(max-width:520px) and (max-height:500px){#stage{display:none}}
+#replay{display:flex;align-items:center;gap:3vw;position:fixed;bottom:0;left:0;right:0;padding:60px var(--pad) 5vh;background:linear-gradient(transparent,#05131ed9);font:clamp(16px,1.7vw,26px) Cond;text-transform:uppercase;letter-spacing:.065em;text-shadow:0 1px 5px #1119}
+#replayTime{margin-left:1em;font-variant-numeric:tabular-nums}
+#timeline{flex:1;background:#fff5;height:4px}
+#played{height:100%;background:var(--accent)}
+#skip{font:18px Cond;text-transform:uppercase;padding:12px 18px;background:var(--ink);border-radius:8px}
+#skip:hover{background:var(--accent);color:var(--ink)}
+@media(max-width:560px){
+ #replayTime{display:block;margin:4px 0 0}
+ #skip{font-size:15px;padding:12px}
+}

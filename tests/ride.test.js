@@ -3,26 +3,33 @@ import assert from 'node:assert/strict'
 import {ride,step,bend,rankTimes,clamp,turns,length,crashSeconds,dt} from '../src/ride.js'
 import {tumble} from '../src/crash.js'
 
-function run(tuck,target=0){
+function run(style){
   const r=ride()
   while(!r.done && r.time<180){
-    const p=r.p
-    const steer=(bend(p.s+2.6).curve*p.v*p.v*.435+(target-p.x)*2.1)/(4.25-tuck*.6)
-    const result=step(r,{steer:Math.max(-1,Math.min(1,steer)),tuck})
-    assert.ok(!['off','crash'].includes(result))
+    const {s,v,x,tuck,drag}=r.p
+    let severity=0
+    for(let d=0;d<.82*v;d+=3)severity=Math.max(severity,Math.abs(bend(s+d).curve))
+    const slow=style==='race' && severity>.027
+    const steer=clamp((bend(s+v*.19).curve*v*v*.275-x*2-r.dx*.4)/(5.65-tuck*.95+drag*.58),-1,1)
+    const result=step(r,{steer,tuck:style!=='coast'&&!slow?1:0,drag:slow&&v>21?1:0})
+    if(style!=='tuck')assert.ok(!['off','crash'].includes(result))
   }
   assert.equal(r.splits.length,3)
-  assert.equal(r.p.s,720)
+  assert.equal(r.p.s,length)
   return r
 }
 test('Mill Road pace and gates',()=>{
-  const fast=run(1), cruise=run(0)
-  console.log('Full tuck', fast.time,'Coasting',cruise.time)
-  assert.ok(fast.time>=60 && fast.time<65)
+  const fast=run('race'),cruise=run('coast')
+  console.log('Race',fast.time,'Peak km/h',fast.peak*3.6,'Coast',cruise.time)
+  assert.ok(fast.time>=60 && fast.time<72)
+  assert.ok(fast.peak*3.6>=120 && fast.peak*3.6<125)
   assert.ok(cruise.time>70 && cruise.time<=90)
 })
+test('staying tucked through the hairpins overwhelms steering',()=>{
+  assert.ok(run('tuck').falls>=2)
+})
 test('checkpoints give cumulative splits and finish stops the clock',()=>{
-  const r=run(0)
+  const r=run('coast')
   assert.ok(r.splits[0]>0 && r.splits[0]<r.splits[1] && r.splits[1]<r.splits[2] && r.splits[2]<r.time)
   const time=r.time
   step(r,{tuck:1})
@@ -42,19 +49,19 @@ test('digital steering and braking on the tighter bends',()=>{
   let input
   for(let i=0;i<120*95 && !r.done;i++){
     if(i%30===0){
-      const curve=bend(r.p.s+2.6).curve
-      const error=r.p.x+r.dx*.15-curve*r.p.v*r.p.v*.21
-      input={steer:Math.abs(error)>.48?-Math.sign(error):0,drag:Math.abs(curve)>.035?1:0}
+      const curve=bend(r.p.s+r.p.v*.22).curve
+      const error=r.p.x+r.dx*.15-curve*r.p.v*r.p.v*.083
+      input={steer:Math.abs(error)>.48?-Math.sign(error):0,drag:Math.abs(curve)>.03 && r.p.v>20?1:0}
     }
     assert.ok(!['off','crash'].includes(step(r,input)))
   }
   assert.ok(r.done)
   console.log('Braking through tighter turns',r.time)
-  assert.ok(r.time>=80 && r.time<=90)
+  assert.ok(r.time>=72 && r.time<=90)
 })
 test('switchbacks have room for both riders and a continuous road surface',()=>{
   const changes=turns.slice(1).map(([,heading],i)=>heading-turns[i][1]).filter(Boolean)
-  assert.equal(changes.length,17)
+  assert.equal(changes.length,19)
   assert.ok(changes.filter(a=>Math.abs(a)>=90).length>=3)
   for(let s=0;s<length;s+=.25){
     // Even the inside shoulder must advance along the track without folding.
@@ -63,9 +70,9 @@ test('switchbacks have room for both riders and a continuous road surface',()=>{
 })
 test('a scrape slows the board without a wipeout',()=>{
   const r=ride()
-  Object.assign(r.p,{v:10,x:2.9})
+  Object.assign(r.p,{v:24,x:2.9})
   assert.equal(step(r,{}),undefined)
-  assert.ok(r.p.v<10 && r.off>0)
+  assert.ok(r.p.v<24 && r.off>0)
   Object.assign(r.p,{v:4,x:3.37})
   assert.equal(step(r,{}),'off')
   assert.equal(r.falls,0)
@@ -73,7 +80,7 @@ test('a scrape slows the board without a wipeout',()=>{
 test('a hard exit on either verge ejects the rider and costs time without advancing the course',()=>{
   for(const side of [-1,1]){
     const r=ride()
-    Object.assign(r.p,{x:side*3.35,s:368,v:11})
+    Object.assign(r.p,{x:side*3.35,s:368,v:28})
     r.dx=side*3.6
     r.splits=[15]
     assert.equal(step(r,{steer:side}),'crash')
@@ -96,7 +103,7 @@ test('a hard exit on either verge ejects the rider and costs time without advanc
     assert.ok(Math.abs(r.time-start-crashSeconds)<=dt)
     assert.equal(r.p.s,368)
     assert.deepEqual(r.splits,[15])
-    assert.ok(Math.abs(r.p.x)<2 && r.p.v<4)
+    assert.ok(Math.abs(r.p.x)<2 && r.p.v===8)
     step(r,{tuck:1})
     assert.ok(r.p.s>368)
   }

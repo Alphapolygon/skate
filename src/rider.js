@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {point,bend,elevation} from './ride.js'
+import {point,bend,bankAngle} from './ride.js'
 
 const cube=new T.BoxGeometry()
 const globe=new T.SphereGeometry(1,32,20)
@@ -37,6 +37,30 @@ function segment(parent,col,r,end=r){
     part.quaternion.setFromUnitVectors(up,dir.normalize())
   }
 }
+// Intersect the two actual asphalt triangles in each nearby metre of road.
+// Banking changes through a corner, so the deck plane alone can leave a gap.
+const ray=new T.Ray(),hit=v(),a0=v(),b0=v(),a1=v(),b1=v()
+function ground(body,p,target,offset){
+  const origin=body.localToWorld(target.clone().add(offset))
+  ray.direction.set(0,-1,0).transformDirection(body.matrixWorld)
+  ray.origin.copy(origin).addScaledVector(ray.direction,-.25)
+  const first=Math.floor(p.s)-1
+  a0.fromArray(point(first,-3))
+  b0.fromArray(point(first,3))
+  for(let i=first+1;i<=first+4;i++){
+    a1.fromArray(point(i,-3))
+    b1.fromArray(point(i,3))
+    if(ray.intersectTriangle(a0,b0,b1,false,hit)||ray.intersectTriangle(a0,b1,a1,false,hit)){
+      target.y+=.25-hit.distanceTo(ray.origin)
+      break
+    }
+    a0.copy(a1)
+    b0.copy(b1)
+  }
+}
+function plant(p,side){
+  return T.MathUtils.smoothstep(Math.max(p.lean*side,p.drag),.035,.32)
+}
 function arm(parent,side,coat){
   const upper=segment(parent,coat,.106,.08)
   const shoulder=ball(parent,coat,0,0,0,.115,.118,.125)
@@ -58,8 +82,18 @@ function arm(parent,side,coat){
     const slide=Math.max(inside,p.drag)
     const a=v(side*.205,.325,.31).applyMatrix4(torso.matrix)
     const target=v(side*(.410+.203*slide-.038*p.tuck),.165-.112*slide+.025*p.tuck,-.245+.047*slide)
+    const weight=plant(p,side)
+    target.lerp(v(side*(.55+.12*inside),.05,-.135+.04*inside),weight)
     target.lerp(v(.45,.66,-.16),wave)
-    target.sub(a).clampLength(0,.655).add(a)
+    hand.rotation.set(1.46*wave,-side*(.12+.25*slide)-wave*.41,0,'YXZ')
+    if(weight===1 && !wave && !fall){
+      const offset=target.clone().sub(a)
+      offset.y=0
+      offset.clampLength(0,Math.sqrt(Math.max(0,.66**2-(target.y-a.y)**2)))
+      target.x=a.x+offset.x
+      target.z=a.z+offset.z
+      ground(parent,p,target,v(0,-.05,-.045).applyQuaternion(hand.quaternion))
+    }else target.sub(a).clampLength(0,.655).add(a)
     const b=joint(a,target,v(side,-.75,.3),.326,.337)
     b.y=Math.max(.083,b.y)
     if(fall){
@@ -74,13 +108,13 @@ function arm(parent,side,coat){
     bands[1](b,target,.5,.57)
     bands[2](b,target,.9,1)
     hand.position.copy(target)
-    hand.rotation.set(1.46*wave,-side*(.12+.25*slide)-wave*.41,0,'YXZ')
     if(fall)hand.quaternion.setFromUnitVectors(v(0,0,-1),target.clone().sub(b).normalize())
     for(const f of hand.children)if(f.name==='wave'){
       f.position.z=-.116-wave*.037
       f.scale.z=.044+wave*.034
       f.rotation.y=(f.position.x<-.03?1:-1)*wave*.38
     }
+    if(!fall && weight===1 && !wave)return hand.localToWorld(v(0,-.05,-.045))
   }
 }
 
@@ -109,8 +143,13 @@ function leg(parent,side){
     const foot=v(side*(.248+.363*reach+.132*brake-.067*p.tuck-.048*outside),
       .144+.046*p.tuck-.052*brake+.072*reach*(1-brake),
       -.883-.128*p.tuck+.12*reach+.047*outside+.05*brake)
+    const weight=plant(p,side)
+    foot.lerp(v(side*(.419+.19*inside),.142,-.747+.093*inside),weight)
     // Keep the foot within reach, even with full tuck and full lean together.
     foot.sub(hip).clampLength(0,.862).add(hip)
+    shoe.rotation.set(-.12-.43*p.tuck+.17*brake,-side*(.09+.62*reach),-side*(.12+.55*reach+.17*brake))
+    shoe.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,-side*(.21+.46*reach),0,'YXZ')),weight)
+    if(!fall && weight===1)ground(parent,p,foot,v(0,.058,-.142).applyQuaternion(shoe.quaternion))
     const bendAt=joint(hip,foot,v(side*(-.145+.035*brake-.24*reach),1,0),.43,.44)
     if(fall){
       bendAt.copy(fall.knee)
@@ -121,7 +160,7 @@ function leg(parent,side){
     calf(bendAt,foot)
     cuff(bendAt,foot,.77,.94)
     shoe.position.copy(foot)
-    shoe.rotation.set(-.12-.43*p.tuck+.17*brake,-side*(.09+.62*reach),-side*(.12+.55*reach+.17*brake))
+    if(!fall && weight===1)return shoe.localToWorld(v(0,.058,-.142))
     if(fall)shoe.quaternion.setFromUnitVectors(v(0,-.6,-.8),foot.clone().sub(bendAt).normalize())
   }
 }
@@ -187,11 +226,15 @@ export function rider(scene,kit){
   contact.rotation.x=-Math.PI/2;contact.position.y=.024
   base.add(contact)
   function align(group,s,x,y){
-    const {angle,curve}=bend(s)
-    group.position.fromArray(point(s,x,y+.016))
-    group.rotation.set(Math.atan(elevation(s+.5)-elevation(s-.5)),-angle,-curve*1.35,'YXZ')
+    group.position.fromArray(point(s,x,y))
+    const {angle}=bend(s)
+    const right=v(Math.cos(angle),-bankAngle(s),Math.sin(angle)).normalize()
+    const back=v(...point(s-.5,x)).sub(v(...point(s+.5,x)))
+    const up=back.cross(right).normalize()
+    group.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right,up,v().crossVectors(right,up)))
   }
-  return {base,head,pose(p,time,fall){
+  const contacts=[]
+  return {base,head,contacts,pose(p,time,fall){
     deck.visible=base.visible=!!p
     if(!p)return
     if(fall){
@@ -221,8 +264,8 @@ export function rider(scene,kit){
       head.rotation.set(.02-p.tuck*.175,-p.lean*.42-curve*2,p.lean*.18)
     }
     torso.updateMatrix()
-    arms.forEach((move,i)=>move(p,torso,fall?.joints[i]))
-    legs.forEach((move,i)=>move(p,fall?.joints[i]))
+    arms.forEach((move,i)=>contacts[i]=move(p,torso,fall?.joints[i]))
+    legs.forEach((move,i)=>contacts[i+2]=move(p,fall?.joints[i]))
   }}
 }
 

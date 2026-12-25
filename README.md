@@ -1,6 +1,6 @@
 # Keep Rolling
 
-Race down the 720 m Mill Road as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp.
+Race down the 1.72 km Mill Road as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp.
 
 ## Play
 
@@ -15,8 +15,9 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Cycle helmet, low chase and high chase cameras | C | X |
 | Restart run | R | Y |
 | Pause | Esc | Start |
+| Skip replay | Esc | A or B |
 
-Gravity gets you moving. The 17 bends include a 112° left at the Elbow and two linked switchbacks after the halfway point. Lean in before the apex and release early. Drag overrides tuck.
+The course drops 407 m through 19 bends, including a 131° left at the Elbow and two linked switchbacks. Tuck on the opening descent for speeds above 120 km/h. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
 Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. You recover at the same distance after 2.35 seconds. The clock keeps running throughout.
 
@@ -24,10 +25,14 @@ The helmet view follows your lean. Cycle views during a descent or choose a came
 
 Fern Gate, The Elbow and Last Post give cumulative split times compared with your fastest run. The ten fastest finishes are stored in this browser, separate from records from older layouts. Only completed runs count.
 
+Each finish starts an automatic replay with roadside, tracking and chase cameras. Choose **Skip to results** to see your peak speed, splits and rank. Select **Watch replay** for another viewing. The recording stays in memory until you start a new run, return to the title screen or close the tab. Reduced motion uses a steady chase camera in replay.
+
 ## Project
 
 - `src/ride.js` defines the route, fixed 120 Hz simulation, split timing and local rankings.
 - `src/hill.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
+- `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
+- `src/motion.js` draws dust and debris. `src/lens.js` applies a WebGL camera effect to the game world.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
 - `src/main.js` handles input, presentation and storage. `src/audio.js` synthesizes wheel, wind and impact sounds.
 - `vendor/` includes Three.js r180 (MIT) and Latin subsets of Anton, Barlow and Barlow Condensed (SIL Open Font License). License texts are included.

@@ -1,4 +1,5 @@
 import {ride,step,bend,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
+import {record,sample,mounts} from './replay.js'
 import {view} from './view.js'
 import {RoadSound} from './audio.js'
 
@@ -25,7 +26,8 @@ const format=t=>{
   return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
 }
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
-const timesKey='mill-road.v2.times'
+const timesKey='mill-road.v3.times'
+let frames=[],playhead=0,playingCrash,verges
 let closeAction=null,bind=null
 let scores=rankTimes([read(timesKey)].flat())
 let hour=0
@@ -70,6 +72,8 @@ function transition(next){
   const menu=mode==='menu',running=mode==='ride'
   show('menu',menu);show('footer',menu);show('shade',menu);show('hud',running)
   show('pause',running)
+  show('replay',mode==='replay')
+  show('options',mode!=='replay')
   show('screen',false)
   $('course').innerHTML=menu?courseTitle:'<em>'+opts.rider+'</em>'+(scores.length?'  BEST '+format(scores[0].time):'  TIME TRIAL')
   document.activeElement?.blur()
@@ -81,6 +85,7 @@ function transition(next){
 }
 const courseTitle=$('course').innerHTML
 function home(){
+  frames=[]
   r=ride()
   preview()
   transition('menu')
@@ -91,6 +96,8 @@ function go(){
 }
 function start(){
   r=ride()
+  frames=[]
+  record(frames,r,hour)
   notice=''
   expiry=0
   go()
@@ -121,7 +128,7 @@ function back(){
 }
 function help(){
   dialog('How to play',
-    '<p>Beat the fastest local time on The Mill Road. Both riders handle the same. Pick a line through 17 bends and watch your split times at the three gates.</p>'+
+    '<p>Beat the fastest local time on The Mill Road. Both riders handle the same. Pick a line through 19 bends and watch your split times at the three gates.</p>'+
     '<p>Tuck on straights and brake before tight turns. The verge slows you down. A hard exit sends you tumbling while the clock keeps running.</p>'+
     [['Lean',key('left')+' / '+key('right'),'Left stick'],['Tuck · speed up',key('tuck'),'RT'],
       ['Drag · brake',key('drag'),'LT'],['Wave',key('wave'),'A'],['Restart run',key('retry'),'Y'],
@@ -152,7 +159,7 @@ function settings(){
 }
 function pause(){
   transition('pause')
-  dialog('Paused','<p>'+Math.round(r.p.s)+' m of 720 m  ·  '+format(r.time)+'</p>',
+  dialog('Paused','<p>'+Math.round(r.p.s)+' m of 1,720 m  ·  '+format(r.time)+'</p>',
     [['Resume',go,'primary'],['Restart run',start],['How to play',help],['Settings',settings],['Title screen',home]],go)
 }
 function leaderboard(){
@@ -166,25 +173,47 @@ function delta(a,b){
   return (gap>0?'+':'')+(gap/100).toFixed(2)+' s'
 }
 function finish(){
-  transition('finish')
+  if(mode!=='ride')return
   const entry={time:r.time,splits:r.splits,rider:opts.rider,date:Date.now()}
   r.previous=scores[0]
   scores=rankTimes([...scores,entry])
   r.rank=scores.indexOf(entry)+1
   r.stored=save(timesKey,scores)
-  results()
+  replay()
+}
+function replay(){
+  playhead=0
+  playingCrash=null
+  verges=mounts(frames)
+  transition('replay')
+  $('course').innerHTML='<em>'+opts.rider+'</em> '+format(r.time)
+}
+function playback(elapsed){
+  if(document.hidden){sound.update(null);return}
+  playhead=Math.min(r.time,playhead+elapsed)
+  const pose=sample(frames,playhead)
+  const crash=pose.crash?.start
+  if(crash!=null && crash!==playingCrash && !opts.mute)sound.crash()
+  playingCrash=crash
+  sound.update(opts.mute||pose.crash?null:{...pose.p,off:pose.off})
+  text('replayTime',format(playhead)+'   ·   '+Math.round((pose.crash?.v??pose.p.v)*3.6)+' KM/H')
+  $('played').style.width=100*playhead/r.time+'%'
+  draw({mode,r:pose,time:playhead,opts,hour:pose.hour,verges})
+  if(playhead>=r.time)results()
 }
 function results(){
+  transition('finish')
   const best=r.previous
   const won=!best || r.time<best.time
   const heading=won?'New <em>best</em>':'Run complete'
   const summary='<div class="result">'+format(r.time)+'</div><p>'+opts.rider+' · '+
     (r.rank?'#'+r.rank+' locally':'Outside the top 10')+(best?' · '+delta(r.time,best.time)+' vs best':'')+'</p>'+
+    '<div class="row">Top speed<span>'+Math.round(r.peak*3.6)+' km/h</span></div>'+
     r.splits.map((split,i)=>'<div class="row">'+gates[i].name+
     '<span>'+format(split)+'</span>'+(best?'<small>'+delta(split,best.splits[i])+'</small>':'')+'</div>').join('')+
     (r.falls?'<p>'+r.falls+' wipeout'+(r.falls===1?'':'s')+' · recovery included in your time</p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
-  dialog(heading,summary,[['Run again',start,'primary'],['Local times',leaderboard],['Change rider',home]])
+  dialog(heading,summary,[['Run again',start,'primary'],['Watch replay',replay],['Local times',leaderboard],['Change rider',home]])
 }
 function press(k){
   if(mode!=='ride'||held.has(k))return
@@ -203,6 +232,7 @@ function release(k){
 function escape(){
   if(closeAction)closeAction()
   else if(mode==='ride')pause()
+  else if(mode==='replay')results()
 }
 const action=code=>Object.keys(opts.keys).find(k=>opts.keys[k]===code)||
   ({ArrowLeft:'left',ArrowRight:'right',ArrowUp:'tuck',ArrowDown:'drag'})[code]
@@ -247,6 +277,7 @@ function poll(){
     if(down && !gamepad[k]){
       if(k==='pause'||k==='back')escape()
       else if(mode==='ride')press(k)
+      else if(mode==='replay'){if(k==='wave')results()}
       else if(mode==='menu' && $('screen').hidden && (k==='prev'||k==='next'))selectRider()
       else if(k==='wave'){
         if(!$('screen').hidden)($('panel').querySelector(':focus')||$('panel').querySelector('button'))?.click()
@@ -270,9 +301,16 @@ function hud(){
   const touch=matchMedia('(pointer:coarse)').matches
   if(p.s<58) hint=touch?'Lean into turns · Tuck for speed':key('left')+' / '+key('right')+'  Lean     ·     '+key('tuck')+'  Tuck     ·     '+key('drag')+'  Drag'
   else if(r.off>.1)hint='On the verge'
-  const ahead=bend(p.s+16).curve
-  if(Math.abs(ahead)>.056)cue=ahead>0?'Sharp right ↗':'↖ Sharp left'
-  if(r.time<expiry)cue=notice
+  let ahead=0
+  for(let d=6;d<Math.max(31,p.v*1.6);d+=4){
+    const c=bend(p.s+d).curve
+    if(Math.abs(c)>Math.abs(ahead))ahead=c
+  }
+  if(Math.abs(ahead)>.027)cue=(p.v>23?'Brake  ·  ':'')+(ahead>0?'Sharp right ↗':'↖ Sharp left')
+  if(r.time<expiry){
+    if(cue)hint=notice
+    else cue=notice
+  }
   if(r.crash){cue='Wipeout  /  '+Math.round(r.crash.v*3.6)+' km/h';hint='Clock running'}
   text('hint',hint);text('cue',cue)
 }
@@ -283,6 +321,7 @@ function simulate(elapsed){
   while(acc>=dt && mode==='ride'){
     acc-=dt
     const event=step(r,input)
+    record(frames,r,hour,event)
     if(event==='crash'){
       if(!opts.mute)sound.crash()
     }else if(event==='off')notify('Off road',.9)
@@ -311,6 +350,7 @@ if(!document.fullscreenEnabled)show('fullscreen',false)
 $('start').onclick=()=>start()
 $('help').onclick=help
 $('pause').onclick=pause
+$('skip').onclick=results
 $('options').onclick=settings
 $('scores').onclick=leaderboard
 $('prev').onclick=$('next').onclick=$('rider').onclick=selectRider
@@ -319,8 +359,10 @@ function frame(now){
   time+=elapsed
   last=now
   poll()
+  const wasReplay=mode==='replay'
   if(mode==='ride')simulate(elapsed)
-  draw({mode,r,time,opts,hour})
+  if(mode==='replay')playback(wasReplay?elapsed:0)
+  else draw({mode,r,time:mode==='menu'?time:r.time,opts,hour})
   requestAnimationFrame(frame)
 }
 mute()

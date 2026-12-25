@@ -1,22 +1,21 @@
-export const length = 720
+export const length = 1720
 export const gates = [
-  {s:150, name:'Fern Gate'}, {s:390, name:'The Elbow'}, {s:650, name:'Last Post'}
+  {s:403, name:'Fern Gate'}, {s:925, name:'The Elbow'}, {s:1515, name:'Last Post'}
 ]
 export const clamp = (x,l,h) => Math.max(l,Math.min(h,x))
 export const mix = (a,b,f) => a+(b-a)*f
 // Distance and compass heading. The derivative drives both the banking and the handling.
 export const turns = [
-  // Rolling start, linked S and the opening camera.
-  [0,0],[12,0],[44,46],[55,46],[93,-36],[102,-36],[129,5],
-  [137,5],[162,32],
-  // Fast reversal into two offset bends. A short straight sets up the Elbow.
-  [177,32],[212,-51],[218,-51],[251,27],[262,27],[289,-22],
-  [298,-22],[333,54],[355,54],[393,-58],
-  // Countersteer out of the hairpin, then a descending double switchback.
-  [400,-58],[435,24],[442,24],[468,-18],[477,-18],[502,30],
-  [511,30],[544,-61],[550,-61],[588,40],
-  // Room to pair up at Last Post, then a final flick past the finish.
-  [601,40],[636,-9],[666,-9],[688,22],[693,22],[715,-10],[740,-10]
+  // Steep launch, fast sweeper and a tightening left.
+  [0,0],[44,0],[131,35],[176,35],[255,-48],[265,-48],[330,12],
+  [341,12],[396,48],[416,48],[495,-62],[508,-62],[577,22],
+  // Offset gates lead into the 131 degree Elbow.
+  [594,22],[655,-26],[666,-26],[730,25],[774,25],[826,65],
+  [842,65],[931,-66],[946,-66],[1010,7],[1021,7],[1088,-33],
+  // A steep chute and back-to-back switchbacks.
+  [1110,-33],[1180,46],[1215,46],[1287,-63],[1299,-63],[1376,52],
+  [1392,52],[1454,-21],[1490,-21],[1555,33],[1568,33],[1630,-29],
+  [1640,-29],[1694,6],[1760,6]
 ]
 export function bend(s) {
   let i=1
@@ -26,30 +25,36 @@ export function bend(s) {
   return {angle:mix(u,v,(1-Math.cos(f))/2)*Math.PI/180,
     curve:Math.sin(f)*(v-u)*Math.PI**2/(360*(b-a))}
 }
-export function elevation(s) {
-  return -.092*s+1.25*Math.sin((s+13)*.045)+.62*Math.sin((s-6)*.08)
+// s measures distance along the surface, including the vertical drop.
+export function grade(s){
+  return .235+.094*Math.sin(.014*s+.2)+.052*Math.sin(.043*s-1.6)+.026*Math.cos(.091*s)
 }
-const route=[{x:0,z:0}]
-for(let i=0;i<800;i++){
-  const {angle}=bend(i+.5)
-  route.push({x:route[i].x+Math.sin(angle),z:route[i].z-Math.cos(angle)})
+const route=[{x:0,y:0,z:0}]
+for(let i=0;i<length+104;i++){
+  const {angle}=bend(i+.5),drop=grade(i+.5),run=Math.sqrt(1-drop*drop)
+  route.push({x:route[i].x+Math.sin(angle)*run,y:route[i].y-drop,z:route[i].z-Math.cos(angle)*run})
 }
+export function elevation(s){
+  const i=clamp(Math.floor(s),0,route.length-2)
+  return mix(route[i].y,route[i+1].y,s-i)
+}
+export const bankAngle=s=>bend(s).curve*2.9
 export function point(s,x=0,y=0) {
-  const i=clamp(Math.floor(s),0,798), a=route[i],b=route[i+1]
+  const i=clamp(Math.floor(s),0,route.length-2),a=route[i],b=route[i+1]
   const {angle,curve}=bend(s)
-  return [mix(a.x,b.x,s-i)+x*Math.cos(angle),elevation(s)+y-x*curve*1.35,
+  return [mix(a.x,b.x,s-i)+x*Math.cos(angle),mix(a.y,b.y,s-i)+y-x*curve*2.9,
     mix(a.z,b.z,s-i)+x*Math.sin(angle)]
 }
 export const dt=1/120
 export const crashSeconds=2.35
 
 export function ride() {
-  const p={s:0,x:0,v:4,lean:0,tuck:0,drag:0,wave:0}
-  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0}
+  const p={s:0,x:0,v:8,lean:0,tuck:0,drag:0,wave:0}
+  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0}
 }
 
 function recover(r){
-  Object.assign(r.p,{x:Math.sign(r.p.x)*1.15,v:3.6,lean:0,tuck:0,drag:0,wave:0})
+  Object.assign(r.p,{x:Math.sign(r.p.x)*1.15,v:8,lean:0,tuck:0,drag:0,wave:0})
   r.crash=null
   r.waveEnd=-1
   r.dx=r.off=0
@@ -73,16 +78,19 @@ export function step(r,input) {
   p.lean=mix(p.lean,input.steer||0,dt*11)
   p.wave=clamp(Math.min((r.waveEnd-r.time)*7,(r.time+1-r.waveEnd)*7),0,1)
   const scrub=clamp((Math.abs(p.x)-2.69)*2.8,0,1)
-  const slope=(elevation(p.s)-elevation(p.s+1))-.09
-  const goal=9.95+slope*9+p.tuck*2.25-p.drag*3.48
-  p.v+=dt*((goal-p.v)*(drag?1.85:.82)-scrub*6.6-Math.abs(p.lean)*.24)
-  p.v=clamp(p.v,3.6,16.5)
-  const steer=p.lean*(4.25-p.tuck*.6+p.drag*.35)
-  const drift=curve*p.v*p.v*.435
-  r.dx=mix(r.dx,steer-drift,dt*(8-2*p.tuck+4*p.drag))
+  const slope=grade(p.s)
+  const goal=23.6+27*(slope-.235)+p.tuck*9.5-p.drag*11
+  // A committed slide sheds speed. Entering a switchback at full tuck
+  // overcomes even maximum steering until the rider gets back under control.
+  p.v+=dt*((goal-p.v)*(drag?1.62:.69)-scrub*16-Math.abs(p.lean)*1.48)
+  p.v=clamp(p.v,7,34.4)
+  r.peak=Math.max(r.peak,p.v)
+  const steer=p.lean*(5.65-p.tuck*.95+p.drag*.58)
+  const drift=curve*p.v*p.v*.275
+  r.dx=mix(r.dx,steer-drift,dt*(9-2*p.tuck+4*p.drag))
   p.x+=dt*r.dx
   if(Math.abs(p.x)>3.36){
-    if(p.v>6.8 || Math.abs(r.dx)>3.15){
+    if(p.v>13 || Math.abs(r.dx)>3.15){
       r.crash={age:0,start:r.time,v:p.v,side:Math.sign(p.x),lateral:Math.abs(r.dx)}
       r.falls++
       p.v=0
