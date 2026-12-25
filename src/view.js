@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js'
 import {point,bend,clamp,sample} from './ride.js'
 import {hill} from './hill.js'
 import {rider} from './rider.js'
+import {motion} from './motion.js'
 
 export function view(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
@@ -10,6 +11,9 @@ export function view(canvas){
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.035,300)
   const update=hill(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
+  const effects=new T.Group()
+  const animate=motion(cam,effects)
+  scene.add(cam)
   const lamp=new T.PointLight(0xffdfae,0,20,1.3)
   scene.add(lamp)
   const tail=[]
@@ -63,13 +67,16 @@ export function view(canvas){
       const gap=high?4.7:3.2
       const ahead=high?6.5:5.8
       const side=clamp(p.x*.87+(still?0:p.lean*.32),-2.27,2.27)
-      from=point(s-gap,side,high?2.85:1.51+(still?0:.095*f))
+      from=point(s-gap,side,high?2.85:1.51+(still?0:.095*f-.28*p.tuck))
       to=point(s+ahead,p.x*.61,(high?.1:.34))
       roll=still?0:p.lean*.044+bend(s).curve*.78
     }
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
+    const board=night?kit.base:pip.base
+    if(effects.parent!==board)board.add(effects)
+    animate(p,time,r.off,night,!opts.calm && mode==='ride')
     update(s,night,cam)
     renderer.render(scene,cam)
   }

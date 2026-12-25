@@ -46,6 +46,7 @@ function transition(next){
   show('menu',menu);show('footer',menu);show('shade',menu);show('hud',running)
   show('pause',running);show('saved',!!saved)
   show('viewer',mode==='film')
+  show('framing',false)
   document.querySelector('header').hidden=mode==='film'
   show('screen',false)
   $('course').innerHTML=menu?courseTitle:'<em>'+(r.day?'NIGHT · KIT':'DAY · PIP')+'</em>'
@@ -96,7 +97,8 @@ function dialog(title,content,actions,close){
     el.append(btn)
   }
   el.scrollTop=0
-  el.querySelector('.primary')?.focus({preventScroll:true})
+  const first=el.querySelector('.primary')||el.querySelector('.secondary')
+  first?.focus({preventScroll:true})
 }
 function back(){
   if(mode==='menu')home()
@@ -258,19 +260,31 @@ function hud(){
   else if(r.day && gate)hint=Math.abs(gap).toFixed(1)+' m '+(gap>=0?'behind':'ahead')+'   /   '+(Math.abs(gap)>5?(gap>0?'Tuck':'Drag'):'Stay alongside')
   else if(p.s>580&&p.s<650)hint=key('wave')+'  /  Wave for the camera'
   else if(r.off>.1)hint='On the verge'
-  if(gate && gate.s-p.s<Math.max(18,p.v*3.2)){
+  const near=gate && gate.s-p.s<Math.max(18,p.v*3.2)
+  show('framing',!!(ghost && near && r.time>=expiry))
+  if(near){
     const remaining=gate.s-p.s
     cue=gate.name+'  /  '+Math.ceil(remaining)+' m'
     if(ghost){
       const pred=sample(r.day.frames,r.time+remaining/p.v)
       const delta=pred.s-gate.s
-      const advice=Math.abs(delta)>(opts.wide?9:6)?delta>0?'Tuck ↑':'Drag ↓':
-        Math.abs(pred.x-p.x)<1.2?(pred.x>0?'← Move left':'Move right →'):'Hold your line'
+      const late=Math.abs(delta)>(opts.wide?9:6)
+      const overlap=Math.abs(pred.x-p.x)<1.2
+      $('pip').style.left=clamp(50+pred.x*15,4,96)+'%'
+      $('pip').style.top=clamp(50-delta*3.5,12,88)+'%'
+      $('kit').style.left=clamp(50+p.x*15,4,96)+'%'
+      $('framing').classList.toggle('ready',!late&&!overlap && Math.abs(p.x)<3 && Math.abs(pred.x)<3)
+      const advice=late?delta>0?'Tuck ↑':'Drag ↓':
+        Math.abs(p.x)>=3?'Back on the road':overlap?(pred.x>0?'← Move left':'Move right →'):'Hold your line'
       cue=advice+'  /  '+Math.ceil(remaining)+' m'
       hint=gate.name+'  ·  '+Math.abs(ghost.x-p.x).toFixed(1)+' m apart'
+      if(n===2 && pred.wave>.2 && remaining<p.v*1.1)hint='Wave together  /  '+(touch?'V':key('wave'))
     }
   }else if(Math.abs(bend(p.s+16).curve)>.049)cue=(bend(p.s+16).curve>0?'Sharp right ↗':'↖ Sharp left')+'  ·  Drag'
-  if(r.time<expiry)cue=notice
+  if(r.time<expiry){
+    cue=notice
+    if(r.shots.at(-1)?.miss && notice===r.shots.at(-1).miss)hint=touch?'Pause to retry':key('retry')+'  /  Retry approach'
+  }
   if(retryAt!==null)cue='Hold to restart'
   text('hint',hint);text('cue',cue)
 }

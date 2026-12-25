@@ -59,6 +59,15 @@ export function retry(r,index,offRoad=false) {
   const start=shot?shot.time-8:r.time-(offRoad?2.5:4)
   let frame=clamp(Math.floor(start*fps),0,source.frames.length-1)
   if(offRoad)while(frame>0 && Math.abs(source.frames[frame].x)>2.48)frame--
+  // Kit may have passed an earlier gate later than the new resync time.
+  // Preserve its original footage before truncating the main timeline.
+  if(source===r.day){
+    for(const a of r.shots.slice(0,index)){
+      if(a.clip || a.time+4<frame/fps)continue
+      const first=Math.max(0,Math.floor((a.time-2)*fps))
+      a.clip={start:first/fps,frames:r.frames.slice(first,first+6*fps)}
+    }
+  }
   r.p={...source.frames[frame],wave:0}
   if(source===r.day) r.p.x+=r.p.x<=0?1.55:-1.55
   r.frames=r.frames.slice(0,frame)
@@ -85,7 +94,7 @@ export function step(r,input,window=6) {
   const slope=(elevation(p.s)-elevation(p.s+1))-.09
   const gap=r.day?sample(r.day.frames,r.time).s-p.s:0
   // Extra tuck power when catching a faster recorded line.
-  const goal=9.95+slope*9+p.tuck*(2.25+clamp(gap*.28,0,3.8))-p.drag*5.7
+  const goal=9.95+slope*9+p.tuck*(2.25+clamp(gap*.28,0,3.8))-p.drag*5.4
   p.v+=dt*((goal-p.v)*(drag?1.85:.82)-scrub*6.6-Math.abs(p.lean)*.24)
   p.v=clamp(p.v,3.6,16.5)
   const steer=p.lean*(4.25-p.tuck*.6+p.drag*.35)

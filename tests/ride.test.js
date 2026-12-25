@@ -67,3 +67,31 @@ test('saved cut plays from a snapshot with three held crossings',()=>{
     assert.match(f.caption,/Keeper/)
   }
 })
+test('a later retry keeps the original shot even when Kit was far behind',()=>{
+  const night=ride(run(1))
+  while(night.p.s<185){
+    const steer=(1.6-night.p.x)*.5+bend(night.p.s+1).curve*2
+    assert.notEqual(step(night,{drag:1,steer}),'off')
+  }
+  const before=filmFrame(night,22)
+  retry(night,1)
+  assert.ok(night.time<night.shots[0].time)
+  const after=filmFrame(night,22)
+  assert.ok(Math.abs(before.p.s-after.p.s)<.001)
+  assert.equal(after.caption,before.caption)
+})
+test('digital steering and braking on the tighter bends',()=>{
+  const r=ride()
+  let input
+  for(let i=0;i<120*95 && !r.done;i++){
+    if(i%30===0){
+      const curve=bend(r.p.s+2.6).curve
+      const error=r.p.x+r.dx*.15-curve*r.p.v*r.p.v*.21
+      input={steer:Math.abs(error)>.48?-Math.sign(error):0,drag:Math.abs(curve)>.035?1:0}
+    }
+    assert.notEqual(step(r,input),'off')
+  }
+  assert.ok(r.done)
+  console.log('Braking through tighter turns',r.time)
+  assert.ok(r.time>=80 && r.time<=90)
+})
