@@ -30,9 +30,11 @@ export function lens(renderer){
   const screen=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const size=new T.Vector2()
   // Blur just the brightest parts of the linear image at quarter scale.
-  const bloom=new T.WebGLRenderTarget(1,1)
+  // Carry sky bloom in the unused alpha channel of the same blur.
+  const bloom=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+  const gain={value:null},daylight={value:0},adapt={value:1}
   const blur=new T.ShaderMaterial({
-    uniforms:{film:{value:film.texture},resolution:{value:size}},
+    uniforms:{film:{value:film.texture},depth:{value:film.depthTexture},resolution:{value:size},gain,daylight,adapt},
     depthTest:false,depthWrite:false,
     vertexShader:`
       varying vec2 coord;
@@ -42,16 +44,33 @@ export function lens(renderer){
       }`,
     fragmentShader:`
       varying vec2 coord;
-      uniform sampler2D film;
+      uniform sampler2D film,depth,gain;
+      uniform float daylight,adapt;
       uniform vec2 resolution;
       void main(){
+        vec4 meter=texture2D(gain,vec2(.5));
+        vec2 d=coord*2.-1.;
+        float edge=.5*dot(d,d);
+        float exposure=3.*meter.a*(1.-edge*edge*.39);
+        float iris=daylight*adapt*smoothstep(.02,.62,meter.b);
         vec3 glow=vec3(0.);
+        float sky=0.;
         for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
           vec2 offset=vec2(float(i),float(j));
-          vec3 color=texture2D(film,coord+offset*3.1/resolution).rgb;
-          glow+=clamp(color-.74,0.,3.)*exp(-dot(offset,offset)*.29);
+          vec2 pos=coord+offset*3.1/resolution;
+          vec3 color=texture2D(film,pos).rgb;
+          float w=exp(-dot(offset,offset)*.29);
+          glow+=clamp(color-.74,0.,3.)*w;
+          if(iris>0.){
+            // The sky dome leaves depth untouched. Snow, paint and lamps
+            // keep their regular bloom but cannot seed this wider glow.
+            float openSky=step(.999999,textureLod(depth,pos,0.).r);
+            float light=dot(color,vec3(.2126,.7152,.0722))*exposure;
+            // A flatter kernel lets light reach across thin branches.
+            sky+=mix(w,1.,.43)*openSky*smoothstep(.9,1.6,light);
+          }
         }
-        gl_FragColor=vec4(glow*.068,1.);
+        gl_FragColor=vec4(glow*.068,sky*.0613*iris);
       }`
   })
   const perspective={value:new T.Vector4()}
@@ -62,11 +81,11 @@ export function lens(renderer){
   let previousTime,previousView
   const uniforms={
     reprojection:{value:new T.Matrix4()},shutter:{value:0},skew:{value:0},rim:{value:0},
-    solar,bounceMap:{value:rays.grid.textures[1]},beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},mist:{value:1},daylight:{value:0},
+    solar,bounceMap:{value:rays.grid.textures[1]},beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},mist:{value:1},daylight,
     viewToWorld:{value:new T.Matrix3()},airTint:{value:new T.Color()},sunTint:{value:new T.Color()},
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
     bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
-    gain:{value:null},adapt:{value:1},seed:{value:0},night:{value:0}}
+    gain,adapt,seed:{value:0},night:{value:0}}
   const aperture=aperturePass(hdr,compact,uniforms.resolution,grade,uniforms.seed,uniforms.night)
   uniforms.optics=aperture.optics
   const shader=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,
@@ -210,10 +229,10 @@ export function lens(renderer){
         col.rb+=.38*(vec2(texture2D(frame,uv+shift).r,texture2D(frame,uv-shift).b)-texture2D(frame,uv).rb);
         col=puddle(eye,col,1.-sample0.a);
         vec2 stride=vec2(6.)/resolution;
-        vec3 glow=texture2D(bloom,uv).rgb*.32;
-        glow+=.17*(texture2D(bloom,uv+vec2(stride.x,0.)).rgb+texture2D(bloom,uv-vec2(stride.x,0.)).rgb
-                  +texture2D(bloom,uv+vec2(0.,stride.y)).rgb+texture2D(bloom,uv-vec2(0.,stride.y)).rgb);
-        col+=glow*(.28+night*.31);
+        vec4 glow=texture2D(bloom,uv)*.32;
+        glow+=.17*(texture2D(bloom,uv+vec2(stride.x,0.))+texture2D(bloom,uv-vec2(stride.x,0.))
+                  +texture2D(bloom,uv+vec2(0.,stride.y))+texture2D(bloom,uv-vec2(0.,stride.y)));
+        col+=glow.rgb*(.28+night*.31);
         col=lightField(uv,eye,aerialPerspective(eye,col));
         // Slightly cool overexposed highlights, with less contrast after dark.
         vec4 meter=texture2D(gain,vec2(.5));
@@ -227,6 +246,9 @@ export function lens(renderer){
         float bright=dot(col,vec3(.2126,.7152,.0722));
         float burn=automatic*meter.b*smoothstep(.83,1.73,bright);
         col+=vec3(3.2)*burn*smoothstep(60.,205.,-eye.z);
+        // Diffusion in the lens can cross a silhouette. Let the glow fall
+        // mostly on dark edges, leaving the sky itself at its metered value.
+        col+=mix(vec3(1.),sunTint,.24)*glow.a*.12*(1.-smoothstep(.2,.94,bright));
         col*=mix(vec3(1.),vec3(.99,1.04,1.12),smoothstep(.15,.83,col.g));
         if(wake+boost>0.){
           float line=atan(d.y,abs(d.x))*46.;
