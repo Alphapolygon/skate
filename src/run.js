@@ -3,7 +3,7 @@ import {tracks} from './tracks.js'
 
 // A run is defined by the track, rules, traffic seed and actual inputs.
 // The score service never needs to trust a reported finish time.
-export const version=1
+export const version=2
 export const limit=300/dt
 export const maxNameLength=10
 export function validName(name){
@@ -18,34 +18,48 @@ export function raceRide({seed,rush}){
   return ride(()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),rush)
 }
 
-// Signed 12-bit steering and four controls. Quantize on the device before
+// Signed 12-bit steering, four controls and rain. Quantize on the device before
 // advancing the board so the server always sees exactly the same stick values.
-export function encode({steer=0,tuck,drag,boost,wave}){
+export function encode({steer=0,tuck,drag,boost,wave,rain}){
   return Math.round(steer*2047)+2047 | (tuck?4096:0) | (drag?8192:0) |
-    (boost?16384:0) | (wave?32768:0)
+    (boost?16384:0) | (wave?32768:0) | (rain?65536:0)
 }
-export function advance(r,word){
+export function advance(r,word,rules=version){
   if(word&32768)r.waveEnd=r.time+1
   return step(r,{steer:((word&4095)-2047)/2047,tuck:(word>>12)&1,
-    drag:(word>>13)&1,boost:!!(word&16384)})
+    drag:(word>>13)&1,boost:!!(word&16384),rain:!!(word&65536),legacy:rules===1})
 }
 export function pack(words){
   let bytes=''
-  for(const word of words)bytes+=String.fromCharCode(word&255,word>>8)
-  return btoa(bytes)
+  // Keep the full steering precision. A trailing bit per tick records
+  // changes made while paused and fits the five-minute upload budget.
+  const rain=new Uint8Array(Math.ceil(words.length/8))
+  for(let i=0;i<words.length;i++){
+    const word=words[i]
+    bytes+=String.fromCharCode(word&255,(word>>8)&255)
+    if(word&65536)rain[i>>3]|=1<<(i&7)
+  }
+  return btoa(bytes+String.fromCharCode(...rain))
 }
-export function verify(race,inputs,onTick){
-  if(!validRace(race)||typeof inputs!=='string'||inputs.length>limit*8/3)return null
+export function verify(race,inputs,onTick,rules=version){
+  if(!validRace(race)||typeof inputs!=='string'||inputs.length>limit*17/6)return null
   let bytes
   try{bytes=atob(inputs)}catch{return null}
-  if(bytes.length%2 || btoa(bytes)!==inputs)return null
+  // Only saved local ghosts may request the pre-weather rules.
+  const old=rules===1
+  const ticks=old?bytes.length/2:Math.floor(bytes.length*8/17)
+  if(!Number.isInteger(ticks)||ticks>limit||btoa(bytes)!==inputs)return null
+  if(!old && (bytes.length!==2*ticks+Math.ceil(ticks/8) ||
+    (ticks%8 && bytes.charCodeAt(bytes.length-1)>>(ticks%8))))return null
   if(course.index!==race.track)selectTrack(race.track)
   const r=raceRide(race)
   onTick?.(r)
-  for(let i=0;i<bytes.length;i+=2){
-    const word=bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8)
+  for(let tick=0;tick<ticks;tick++){
+    const i=tick*2
+    const rain=!old && (bytes.charCodeAt(ticks*2+(tick>>3)) & (1<<(tick&7)))
+    const word=bytes.charCodeAt(i)|(bytes.charCodeAt(i+1)<<8)|(rain?65536:0)
     if(r.done || (word&4095)===4095)return null
-    const event=advance(r,word)
+    const event=advance(r,word,rules)
     onTick?.(r,event)
   }
   if(!r.done)return null

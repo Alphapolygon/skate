@@ -6,7 +6,7 @@ import {record} from './replay.js'
 // The inputs are local. Rebuild the recorded traffic and poses only
 // when the player chooses a ghost or opens a saved replay.
 export function compatible(run,rush){
-  return run?.version===version && validRace(run.race) &&
+  return (run?.version===version || run?.version===1) && validRace(run.race) &&
     run.race.track===course.index && run.race.rush===rush &&
     riders.includes(run.rider) && Number.isFinite(run.time) && run.time>0 &&
     run.hour>=0 && run.hour<24 && typeof run.hour==='number' && typeof run.inputs==='string'
@@ -25,7 +25,7 @@ export function lightChanges(frames){
 export function rebuild(run,rush){
   if(!compatible(run,rush))return null
   const frames=[]
-  const score=verify(run.race,run.inputs,(r,event)=>record(frames,r,(run.hour+r.time/3600)%24,event))
+  const score=verify(run.race,run.inputs,(r,event)=>record(frames,r,(run.hour+r.time/3600)%24,event),run.version)
   if(!score || frames.at(-1)?.time!==run.time)return null
   if(Array.isArray(run.lighting)){
     let hour=run.hour,next=0,weather='Clear'

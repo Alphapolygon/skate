@@ -1,23 +1,9 @@
 import * as T from '../vendor/three.module.min.js'
 
+import {noise,drainage} from './water.js'
 import {aggregate,repairs} from './surface.js'
 
 const patches=repairs()
-// Tileable value noise. Integer periods keep both the panorama and the
-// pavement continuous across their texture seams.
-function noise(x,y,w,h){
-  const cell=(a,b)=>{
-    let n=Math.imul(1327217885,a%w)^Math.imul(1588635695,b%h)
-    n=Math.imul(n^(n>>>16),0x45d9f3b)
-    return ((n^(n>>>16))>>>0)/4294967296
-  }
-  const i=Math.floor(x),j=Math.floor(y)
-  const f=t=>t*t*(3-2*t)
-  const u=f(x-i),v=f(y-j)
-  return T.MathUtils.lerp(T.MathUtils.lerp(cell(i,j),cell(i+1,j),u),
-    T.MathUtils.lerp(cell(i,j+1),cell(i+1,j+1),u),v)
-}
-
 function panorama(){
   const w=512,h=256,data=new Uint16Array(w*h*4)
   for(let i=0;i<w;i++){
@@ -103,19 +89,9 @@ export function atmosphere(scene,sky,offset,hdr){
   }
 }
 
-// A long, narrow texture keeps wet patches independent of the 6 m grit tile.
-// A second, offset sample breaks up repeated patterns along the descent.
-function drainage(){
-  const w=256,h=1024,bytes=new Uint8Array(w*h)
-  for(let i=0;i<w;i++)for(let j=0;j<h;j++){
-    const u=i/w,v=j/h
-    let level=0
-    for(const f of [1,2,4,8,16]){
-      level+=noise(u*4*f,v*12*f,4*f,12*f)*f**(-.75)
-    }
-    bytes[i+j*w]=Math.min(255,level*114)
-  }
-  const tex=new T.DataTexture(bytes,w,h,T.RedFormat)
+function drainageMap(){
+  const {data,width,height}=drainage()
+  const tex=new T.DataTexture(data,width,height,T.RedFormat)
   tex.magFilter=T.LinearFilter
   tex.minFilter=T.LinearMipMapLinearFilter
   tex.wrapS=tex.wrapT=T.RepeatWrapping
@@ -124,22 +100,7 @@ function drainage(){
   tex.needsUpdate=true
   return tex
 }
-const moisture=drainage()
-// Read the same two drainage layers under the wheels as the road shader.
-function pool(u,v){
-  const {width:w,height:h,data}=moisture.image
-  const x=(u-Math.floor(u))*w-.5,y=(v-Math.floor(v))*h-.5
-  const i=Math.floor(x),j=Math.floor(y)
-  const left=(i+w)%w,right=(i+1)%w,a=((j+h)%h)*w,b=((j+1)%h)*w
-  const mix=T.MathUtils.lerp
-  return mix(mix(data[a+left],data[a+right],x-i),mix(data[b+left],data[b+right],x-i),y-j)/255
-}
-export function waterDepth(s,x,raining=true){
-  const u=x/6+.5,v=s/6*.107
-  const level=.74*pool(u,v)+.26*pool(u*1.7+.23,v*.58+.23)-.045*(1-Math.abs(x/3))
-  return raining?T.MathUtils.smoothstep(level,.31,.59):T.MathUtils.smoothstep(level,.573,.632)
-}
-
+const moisture=drainageMap()
 export function pavement(map,dry,shadow){
   const m=new T.MeshStandardMaterial({map,color:0xcac8c7,normalMap:aggregate(map.image),normalScale:new T.Vector2(.19,.19)})
   m.onBeforeCompile=shader=>{

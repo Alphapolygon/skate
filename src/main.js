@@ -599,7 +599,7 @@ function simulate(elapsed){
   acc+=elapsed
   while(acc>=dt && mode==='ride'){
     acc-=dt
-    const word=encode({...input,wave:waveTap})
+    const word=encode({...input,wave:waveTap,rain:weather==='Rain'})
     if(words.length<limit)words.push(word)
     const boosts=r.rush?.used,passes=r.passes
     const event=advance(r,word)

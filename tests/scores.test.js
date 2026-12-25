@@ -9,7 +9,7 @@ import {compatible,rebuild,crossing,lightChanges} from '../src/personal.js'
 import {position} from '../src/traffic.js'
 
 const race={track:0,rush:false,seed:491}
-function pilot(config=race){
+function pilot(config=race,rain=()=>false,rules=version){
   selectTrack(config.track)
   const r=raceRide(config),words=[]
   while(!r.done && r.time<150){
@@ -24,13 +24,35 @@ function pilot(config=race){
     const slow=c>.027&&!car?.lift
     const steer=clamp((bend(s+v*.19).curve*v*v*.275+(target-x)*3.2-r.dx*.5)/(5.65-tuck*.95+drag*.58),-1,1)
     const boost=r.rush?.cells>=1&&!r.rush.remaining&&c<.014&&v<32
-    const word=encode({steer,tuck:!slow,drag:slow&&v>21,boost,wave:r.tick===100})
+    const word=encode({rain:rain(r),steer,tuck:!slow,drag:slow&&v>21,boost,wave:r.tick===100})
     words.push(word)
-    advance(r,word)
+    advance(r,word,rules)
   }
   assert.ok(r.done)
   return {r,words,body:{name:'KIT',version,inputs:pack(words)}}
 }
+
+test('the Worker and personal ghost reproduce mid-run rain changes on the exact tick',async t=>{
+  const {api,prepare}=service(t)
+  const {r,body,words}=pilot(race,r=>r.tick>=97 && r.tick<5203)
+  const posted=await api({body:await prepare(body)})
+  assert.equal(posted.status,200)
+  assert.deepEqual(posted.data,{country:'FI',time:Math.round(r.time*100),passes:r.misses,falls:r.falls})
+  const run={race,version,time:r.time,hour:12,rider:'Kit',inputs:body.inputs}
+  assert.deepEqual(rebuild(run,false).frames.at(-1).p,r.p)
+  assert.equal(rebuild({...run,inputs:pack(words.map(w=>w&65535))},false),null)
+  const bytes=atob(body.inputs)
+  assert.equal(verify(race,btoa(bytes.slice(0,-1))),null)
+  if(words.length%8)assert.equal(verify(race,btoa(bytes.slice(0,-1)+'\x80')),null)
+})
+
+test('old local ghosts retain their original grip and two-byte controls',()=>{
+  const {r,words}=pilot(race,()=>false,1)
+  const inputs=btoa(words.map(w=>String.fromCharCode(w&255,w>>8)).join(''))
+  const run={race,version:1,time:r.time,hour:12,rider:'Kit',inputs}
+  assert.deepEqual(rebuild(run,false).frames.at(-1).p,r.p)
+  assert.equal(verify(race,inputs),null)
+})
 
 test('saved ghosts retain a fixed midnight and lighting changes made during pauses',()=>{
   const {r,body}=pilot()

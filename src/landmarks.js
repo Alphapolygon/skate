@@ -1,22 +1,8 @@
 import * as T from '../vendor/three.module.min.js'
 import {point,bend,course} from './road.js'
 
-// Positions are measured along the actual riding surface. Keep supports
-// outside the 3.36 m crash line, with room for a truck on either bank.
-export const structures=[
-  {kind:'mill',start:674,end:782,bay:6,cover:.35,light:0xffae55},
-  {kind:'ridge',start:990,end:1102,bay:7,cover:.1,light:0xff823a},
-  {kind:'snow',start:743,end:851,bay:6,cover:.57,light:0xbbdcff},
-  {kind:'tunnel',start:1056,end:1188,bay:6,cover:.84,light:0xff8034}
-]
-// The steel arch has no roof. Give drops already on the lens a little
-// longer to run off the glass than water passing under the wheels.
-export function rainExposure(s,glass=false){
-  const span=structures[course.index]
-  if(span.kind==='ridge')return 1
-  const depth=glass?Math.min(s-span.start,span.end-s+17):Math.min(s-span.start,span.end-s)
-  return 1-T.MathUtils.smoothstep(depth,glass?0:-1,glass?18:4)
-}
+import {structures} from './water.js'
+export {structures,rainExposure} from './water.js'
 
 // The audible bridge seams, road shader and helmet mount share a pitch.
 export const spacing=span=>span.bay*(span.kind==='ridge'?4:2)
