@@ -114,6 +114,7 @@ export function slides(scene){
     if(!frames?.length && !active)return
     active=!!frames?.length
     data.fill(0)
+    let surface
     if(active){
       const origin=Math.floor(r.p.s)-span+3
       range.x=origin
@@ -127,7 +128,7 @@ export function slides(scene){
       }
       let first=lo
       while(first>0 && frames[first-1].p.s>=origin-2)first--
-      const held=[0,0]
+      const held=[]
       let prev=[],last
       for(let j=first;j<=lo;j++){
         const frame=j===lo?r:frames[j]
@@ -141,7 +142,7 @@ export function slides(scene){
           const a=prev[i],b=now[i]
           if(!b)continue
           if(!a){
-            if(i<2)held[i]=frame.time
+            held[i]=frame.time
             continue
           }
           if(a.pressure || b.pressure)trace(data,origin,i,a,b)
@@ -150,9 +151,12 @@ export function slides(scene){
         last=frame.time
         prev=now
       }
+      // Audio shares the exact asphalt hits, even with visual sparks off.
+      surface={marks:prev,held}
     }
     hot.finish()
     map.needsUpdate=true
+    return surface
   }
   return {map,range,update}
 }

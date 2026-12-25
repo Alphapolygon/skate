@@ -63,7 +63,7 @@ Mill Creek’s covered timber bridge, Copper Ridge’s steel viaduct, the open-s
 
 Tuck on straights for top speed. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
-During hard turns and braking, planted shoes and slide gloves leave faint streaks on the asphalt. Keeping a glove pressed down at speed for about a third of a second can strike sparks from its steel palm puck. Replays reconstruct both effects, including when you scrub backward. Reduced motion keeps the marks and disables sparks.
+During hard turns and braking, planted shoes and slide gloves leave faint streaks on the asphalt. Keeping a glove pressed down at speed for about a third of a second can strike sparks from its steel palm puck. The steel pucks rasp against the road and the soles make a lower scuff. Speed, braking and lean change the sound on each side. Replays reconstruct the marks and sparks when you scrub backward. Scraping audio follows playback speed and fades out while you scrub. Reduced motion keeps the marks and disables sparks.
 
 Each run shuffles the order, positions, speeds and directions of 18 moving vehicles. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
 
@@ -102,7 +102,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/pose.js` shares the rider's joint positions, road alignment and vehicle dimensions with `src/contact.js`. Collision checks use the moving limbs, helmet, torso and board wheels against individual tyres and panels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
-- `src/main.js` handles presentation and storage. `src/input.js` handles touch and controller feedback. `src/transport.js` handles playback controls. `src/audio.js` synthesizes wheel, wind and impact sounds.
+- `src/main.js` handles presentation and storage. `src/input.js` handles touch and controller feedback. `src/transport.js` handles playback controls. `src/audio.js` mixes wheel, wind, traffic and impact sounds. `src/scrape.js` synthesizes the steel and rubber contact sounds.
 - `vendor/` includes Three.js r180 (MIT) and Latin subsets of Anton, Barlow and Barlow Condensed (SIL Open Font License). License texts are included.
 
 The design document and music video were references only. No video, soundtrack or source frames are bundled.

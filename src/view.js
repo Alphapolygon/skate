@@ -148,7 +148,7 @@ export function view(canvas){
     animate(p,time,r.off,!fall && !opts.calm && (prepare||mode==='ride'||mode==='replay' && !trackside))
     const debris=opts.calm || impact?.vehicle!=null?null:impact
     scatter(s,prepare?{age:.22,v:p.v,side:1}:debris)
-    scuffs.update(frames,r,opts.calm)
+    const surface=scuffs.update(frames,r,opts.calm)
     tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm)
     if(trackside){
       cam.updateMatrixWorld()
@@ -166,5 +166,6 @@ export function view(canvas){
       }
     }
     capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare)
+    return surface
   }
 }

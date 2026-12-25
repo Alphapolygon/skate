@@ -374,12 +374,12 @@ function playback(elapsed){
   playingCrash=crash
   if(pose.miss && pose.miss!==playingMiss && playhead-pose.miss.time<.25 && audible)sound.pass(pose.miss)
   playingMiss=pose.miss
-  sound.update(!audible||pose.crash?null:pose)
   controls.update(playhead,pose.crash?.v??pose.p.v)
   const camera=controls.camera
   const options={...opts,camera,rider:watching?personal().rider:opts.rider}
   const pass=inserts.find(c=>c.start<=playhead && playhead<c.end)
-  draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges,pass,rate,frames})
+  const surface=draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges,pass,rate,frames})
+  sound.update(!audible||pose.crash?null:pose,surface,rate)
   if(playhead>=r.time && rate>0)results()
 }
 function results(){
@@ -554,10 +554,7 @@ function simulate(elapsed){
       notify(gates[i].name+'  /  '+format(split)+(scores.length?'   '+delta(split,scores[0].splits[i]):''),1.85)
     }else if(event==='finish')finish()
   }
-  if(mode==='ride'){
-    hud()
-    sound.update(opts.mute||r.crash?null:r)
-  }
+  if(mode==='ride')hud()
 }
 function mute(){
   sound.mute(opts.mute)
@@ -593,7 +590,8 @@ function frame(now){
   if(mode==='replay')playback(wasReplay?elapsed:0)
   else{
     const ghost=mode==='ride' && rival && r.time<rival.time?sample(rival.frames,r.time):null
-    draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,rival:ghost,frames:mode==='menu'?null:frames})
+    const surface=draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,rival:ghost,frames:mode==='menu'?null:frames})
+    if(mode==='ride')sound.update(opts.mute||r.crash?null:r,surface)
   }
   requestAnimationFrame(frame)
 }

@@ -1,3 +1,4 @@
+import {scrapes} from './scrape.js'
 import {course,clamp} from './road.js'
 import {position} from './traffic.js'
 import {structures,seam} from './landmarks.js'
@@ -63,6 +64,7 @@ export class RoadSound {
     this.tyres=this.loop(buffer,'bandpass',1200,traffic)
     this.wind=this.loop(buffer,'lowpass',380)
     this.wheels=this.loop(buffer,'bandpass',980)
+    this.scrape=scrapes(ctx,this.bus)
   }
   mute(value){
     if(this.ctx)this.output.gain.setTargetAtTime(value?0:1,this.ctx.currentTime,.012)
@@ -76,7 +78,7 @@ export class RoadSound {
     src.start()
     return {gain:gain.gain,freq:filter.frequency}
   }
-  update(r){
+  update(r,surface,rate=1){
     const p=r?.p
     if(!this.ctx)return
     const t=this.ctx.currentTime
@@ -85,7 +87,9 @@ export class RoadSound {
     const before=this.previous
     const now=r?{time:r.time,s:p.s,passes:r.passes,boosts:r.boosts??r.rush?.used}:null
     this.previous=now
-    if(now && before && now.time>before.time && now.time-before.time<.26 && now.s>=before.s){
+    const continuous=now && before && now.time>before.time && now.time-before.time<.26 && now.s>=before.s
+    this.scrape(r,surface,rate,continuous)
+    if(continuous){
       if(now.boosts>before.boosts)this.sweep(92,1250,.46,.32)
       if(now.passes>before.passes)this.sweep(480,76,.32,.55)
       const joint=seam(now.s+.35)
@@ -105,7 +109,7 @@ export class RoadSound {
       this.tyres.freq.setTargetAtTime(420+fx.hz*5,t,.036)
     }
     this.wind.gain.setTargetAtTime(p?p.v*.011+(p.boost||0)*.06:0,t,.09)
-    this.wheels.gain.setTargetAtTime(p?.v*.003+.28*(p?.drag||0)+.33*(r?.off||0)||0,t,.06)
+    this.wheels.gain.setTargetAtTime(p?p.v*.003+.33*(r.off||0):0,t,.06)
     if(p){
       this.wind.freq.setTargetAtTime(110+p.v*16+(p.boost||0)*990,t,.09)
       this.wheels.freq.setTargetAtTime(340+p.v*29+Math.abs(p.lean)*360,t,.055)
