@@ -182,6 +182,7 @@ function results(){
     (r.rank?'#'+r.rank+' locally':'Outside the top 10')+(best?' · '+delta(r.time,best.time)+' vs best':'')+'</p>'+
     r.splits.map((split,i)=>'<div class="row">'+gates[i].name+
     '<span>'+format(split)+'</span>'+(best?'<small>'+delta(split,best.splits[i])+'</small>':'')+'</div>').join('')+
+    (r.falls?'<p>'+r.falls+' wipeout'+(r.falls===1?'':'s')+' · recovery included in your time</p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
   dialog(heading,summary,[['Run again',start,'primary'],['Local times',leaderboard],['Change rider',home]])
 }
@@ -263,6 +264,7 @@ function hud(){
   $('fill').style.width=p.s/length*100+'%'
   gateIcons.forEach((g,i)=>g.className=i<r.splits.length?'done':'')
   text('clock',format(r.time))
+  show('speed',!r.crash)
   $('speed').firstElementChild.textContent=Math.round(p.v*3.6)
   let cue='',hint=''
   const touch=matchMedia('(pointer:coarse)').matches
@@ -271,7 +273,7 @@ function hud(){
   const ahead=bend(p.s+16).curve
   if(Math.abs(ahead)>.056)cue=ahead>0?'Sharp right ↗':'↖ Sharp left'
   if(r.time<expiry)cue=notice
-  if(r.crash){cue='Wipeout';hint='Clock running'}
+  if(r.crash){cue='Wipeout  /  '+Math.round(r.crash.v*3.6)+' km/h';hint='Clock running'}
   text('hint',hint);text('cue',cue)
 }
 function simulate(elapsed){
@@ -291,7 +293,7 @@ function simulate(elapsed){
   }
   if(mode==='ride'){
     hud()
-    sound.update(opts.mute?null:{...r.p,off:r.off})
+    sound.update(opts.mute||r.crash?null:{...r.p,off:r.off})
   }
 }
 function mute(){

@@ -1,0 +1,110 @@
+import * as T from '../vendor/three.module.min.js'
+import {clamp,dt} from './ride.js'
+
+const vec=(...a)=>new T.Vector3(...a)
+const mid=(a,b)=>a.clone().lerp(b,.5)
+const restHip=vec(0,.22,-.162)
+
+// Verlet integration in road coordinates. The pelvis, shoulders and helmet
+// form a stiff torso. Limbs have independent momentum and limited joint reach.
+export function tumble(impact){
+  const nodes=[],links=[]
+  const side=impact.side
+  const speed=clamp(impact.v,5,14)
+  const kick=1.5+impact.lateral*.22
+  function node(x,y,z,radius,mass,extra=0){
+    const p=vec(side*3.06+x,y,z)
+    const velocity=vec(-side*kick+x*2,3.8+z*4.8+side*x*5+extra,-speed*.84-y*4+side*x*2)
+    const n={p,last:p.clone().addScaledVector(velocity,-dt),radius,weight:1/mass}
+    nodes.push(n)
+    return n
+  }
+  function link(a,b,min=a.p.distanceTo(b.p),max=min){
+    links.push({a,b,min,max})
+  }
+  const head=node(0,.554,.476,.235,3.5)
+  const limbs=[-1,1].map(k=>({
+    hip:node(k*.125,.22,-.162,.14,4),
+    shoulder:node(k*.205,.325,.31,.152,3),
+    elbow:node(k*.34,.16,.04,.085,1.3,1),
+    hand:node(k*.445,.14,-.28,.088,.7,2.4),
+    knee:node(k*.17,.46,-.515,.102,2,-1),
+    foot:node(k*.3,.14,-.788,.142,1.2,-1.2)
+  }))
+  const core=[head,...limbs.flatMap(l=>[l.hip,l.shoulder])]
+  core.forEach((a,i)=>core.slice(0,i).forEach(b=>link(a,b)))
+  for(const l of limbs){
+    link(l.hip,l.knee,.43)
+    link(l.knee,l.foot,.44)
+    link(l.hip,l.foot,.39,.86)
+    link(l.shoulder,l.elbow,.326)
+    link(l.elbow,l.hand,.337)
+    link(l.shoulder,l.hand,.25,.65)
+    link(l.hand,head,.32,1)
+    link(l.shoulder,l.knee,.54,.93)
+    link(l.hip,l.elbow,.25,.79)
+  }
+  link(limbs[0].knee,limbs[1].knee,.2,.77)
+  link(limbs[0].foot,limbs[1].foot,.24,1.25)
+  const delta=vec(),vel=vec()
+  let tick=0
+  function advance(){
+    for(const n of nodes){
+      vel.subVectors(n.p,n.last).multiplyScalar(.998)
+      n.last.copy(n.p)
+      n.p.add(vel)
+      n.p.y-=9.81*dt*dt
+    }
+    for(let i=0;i<9;i++){
+      for(const {a,b,min,max} of links){
+        delta.subVectors(b.p,a.p)
+        const d=delta.length()||.00001
+        const adjust=(d-clamp(d,min,max))/d/(a.weight+b.weight)
+        a.p.addScaledVector(delta,adjust*a.weight)
+        b.p.addScaledVector(delta,-adjust*b.weight)
+      }
+      for(const n of nodes){
+        const {p,last,radius}=n
+        // Bounce off the bank, then skid on the tarmac.
+        if(Math.abs(p.x)>3.36-radius){
+          const dx=p.x-last.x
+          p.x=Math.sign(p.x)*(3.36-radius)
+          last.x=p.x+dx*.38
+        }
+        if(p.y<radius){
+          const dy=p.y-last.y
+          p.y=radius
+          last.y=radius+Math.min(0,dy)*.26
+          last.x+=(p.x-last.x)*.085
+          last.z+=(p.z-last.z)*.085
+        }
+      }
+    }
+    tick++
+  }
+  return function pose(age){
+    // Brief slow motion at impact, then play the landing at full speed.
+    const t=age-.36*Math.min(age,.72)
+    while(tick<Math.floor(t/dt))advance()
+    const [left,right]=limbs
+    const hip=mid(left.hip.p,right.hip.p)
+    const chest=mid(left.shoulder.p,right.shoulder.p)
+    const x=right.shoulder.p.clone().sub(left.shoulder.p).normalize()
+    const y=chest.clone().sub(hip).cross(x).normalize()
+    const z=x.clone().cross(y)
+    const basis=new T.Matrix4().makeBasis(x,y,z)
+    basis.multiply(new T.Matrix4().makeRotationX(Math.atan2(.105,.472)))
+    const rotation=new T.Quaternion().setFromRotationMatrix(basis)
+    const inverse=rotation.clone().invert()
+    const local=n=>n.p.clone().sub(hip).applyQuaternion(inverse).add(restHip)
+    const joints=limbs.map(({knee,foot,elbow,hand})=>({
+      knee:local(knee),foot:local(foot),elbow:local(elbow),hand:local(hand)
+    }))
+    const position=vec(0,hip.y,0).sub(restHip.clone().applyQuaternion(rotation))
+    const spin=Math.min(1,t/.91)
+    const boardRotation=new T.Euler(-Math.PI*2*spin,side*4.2*(1-Math.exp(-2*t)),-side*Math.PI*2*spin)
+    const height=4*spin*(1-spin)*1.12+.18*Math.abs(Math.sin(t*13))*Math.max(0,1-t/1.6)
+    const boardPosition=vec(side*(2.85-5*(1-Math.exp(-2.2*t))),height,-speed*1.08*(1-Math.exp(-1.53*t)))
+    return {hip,position,rotation,joints,boardRotation,boardPosition}
+  }
+}

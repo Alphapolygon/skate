@@ -52,8 +52,8 @@ function arm(parent,side,coat){
     const finger=ball(hand,black,(i-1.5)*.029,0,-.116,.016,.024,.044)
     if(i<2)finger.name='wave'
   }
-  return (p,torso)=>{
-    const wave=side===1?p.wave:0
+  return (p,torso,fall)=>{
+    const wave=side===1&&!fall?p.wave:0
     const inside=Math.max(0,p.lean*side)
     const slide=Math.max(inside,p.drag)
     const a=v(side*.205,.325,.31).applyMatrix4(torso.matrix)
@@ -62,6 +62,10 @@ function arm(parent,side,coat){
     target.sub(a).clampLength(0,.655).add(a)
     const b=joint(a,target,v(side,-.75,.3),.326,.337)
     b.y=Math.max(.083,b.y)
+    if(fall){
+      target.copy(fall.hand)
+      b.copy(fall.elbow)
+    }
     shoulder.position.copy(a)
     elbow.position.copy(b)
     upper(a,b)
@@ -71,6 +75,7 @@ function arm(parent,side,coat){
     bands[2](b,target,.9,1)
     hand.position.copy(target)
     hand.rotation.set(1.46*wave,-side*(.12+.25*slide)-wave*.41,0,'YXZ')
+    if(fall)hand.quaternion.setFromUnitVectors(v(0,0,-1),target.clone().sub(b).normalize())
     for(const f of hand.children)if(f.name==='wave'){
       f.position.z=-.116-wave*.037
       f.scale.z=.044+wave*.034
@@ -97,7 +102,7 @@ function leg(parent,side){
   for(let j=0;j<4;j++){
     mesh(shoe,cube,white,0,.04+j*.027,.049-j*.005,.09,.009,.009).rotation.z=side*(j%2?.14:-.14)
   }
-  return p=>{
+  return (p,fall)=>{
     const inside=Math.max(0,side*p.lean),outside=Math.max(0,-side*p.lean)
     const reach=inside*(1-.28*p.tuck)
     const brake=p.drag
@@ -107,12 +112,17 @@ function leg(parent,side){
     // Keep the foot within reach, even with full tuck and full lean together.
     foot.sub(hip).clampLength(0,.862).add(hip)
     const bendAt=joint(hip,foot,v(side*(-.145+.035*brake-.24*reach),1,0),.43,.44)
+    if(fall){
+      bendAt.copy(fall.knee)
+      foot.copy(fall.foot)
+    }
     thigh(hip,bendAt)
     knee.position.copy(bendAt)
     calf(bendAt,foot)
     cuff(bendAt,foot,.77,.94)
     shoe.position.copy(foot)
     shoe.rotation.set(-.12-.43*p.tuck+.17*brake,-side*(.09+.62*reach),-side*(.12+.55*reach+.17*brake))
+    if(fall)shoe.quaternion.setFromUnitVectors(v(0,-.6,-.8),foot.clone().sub(bendAt).normalize())
   }
 }
 function helmet(root,kit){
@@ -143,17 +153,19 @@ export function rider(scene,kit){
   base.add(body);body.add(torso);scene.add(base)
   const coat=kit?0x2d99ca:0xf1421b
   const jeans=0x263449
+  const deck=new T.Group()
+  scene.add(deck)
   // Deck, maple edge, trucks and bearings
   for(const [y,col] of [[.119,0xd78b3e],[.133,black]]) {
-    mesh(body,cube,col,0,y,.09,.29,.015,1.13)
-    for(const k of [-1,1]) mesh(body,tube,col,0,y,.09+k*.565,.145,.015,.145)
+    mesh(deck,cube,col,0,y,.09,.29,.015,1.13)
+    for(const k of [-1,1]) mesh(deck,tube,col,0,y,.09+k*.565,.145,.015,.145)
   }
   for(const z of [-.35,.55]){
-    mesh(body,cube,0x969da0,0,.087,z,.125,.065,.09)
-    mesh(body,tube,black,0,.061,z,.027,.369,.027).rotation.z=1.57
+    mesh(deck,cube,0x969da0,0,.087,z,.125,.065,.09)
+    mesh(deck,tube,black,0,.061,z,.027,.369,.027).rotation.z=1.57
     for(const k of [-1,1]){
       for(const [x,r,col,w] of [[.155,.062,0xff6623,.064],[.188,.036,black,.012],[.196,.013,0xcacbc1,.012]]){
-        mesh(body,tube,col,k*x,.063,z,r,w,r).rotation.z=1.57
+        mesh(deck,tube,col,k*x,.063,z,r,w,r).rotation.z=1.57
       }
     }
   }
@@ -174,20 +186,43 @@ export function rider(scene,kit){
   const contact=new T.Mesh(new T.PlaneGeometry(1.34,2.4),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}))
   contact.rotation.x=-Math.PI/2;contact.position.y=.024
   base.add(contact)
-  return {base,head,pose(p,time){
-    if(!(base.visible=!!p))return
-    const {angle,curve}=bend(p.s)
-    base.position.fromArray(point(p.s,p.x,.016))
-    base.rotation.set(Math.atan(elevation(p.s+.5)-elevation(p.s-.5)),-angle,-curve*1.35,'YXZ')
-    body.rotation.y=-p.lean*.215+curve*1.8
-    torso.rotation.z=-p.lean*.29
-    torso.position.x=p.lean*.082
-    torso.position.y=Math.sin(time*16)*.003
-    head.position.set(0,.554-.069*p.tuck+.037*p.drag,.476+.077*p.tuck)
-    head.rotation.set(.02-p.tuck*.175,-p.lean*.42-curve*2,p.lean*.18)
+  function align(group,s,x,y){
+    const {angle,curve}=bend(s)
+    group.position.fromArray(point(s,x,y+.016))
+    group.rotation.set(Math.atan(elevation(s+.5)-elevation(s-.5)),-angle,-curve*1.35,'YXZ')
+  }
+  return {base,head,pose(p,time,fall){
+    deck.visible=base.visible=!!p
+    if(!p)return
+    if(fall){
+      const {hip,boardPosition:b}=fall
+      align(base,p.s-hip.z,hip.x,0)
+      body.position.copy(fall.position)
+      body.quaternion.copy(fall.rotation)
+      align(deck,p.s-b.z,b.x,b.y)
+      deck.quaternion.multiply(new T.Quaternion().setFromEuler(fall.boardRotation))
+      torso.rotation.set(0,0,0)
+      torso.position.set(0,0,0)
+      head.position.set(0,.554,.476)
+      head.rotation.set(0,0,0)
+      contact.material.opacity=Math.max(.12,1-hip.y)
+    }else{
+      const {curve}=bend(p.s)
+      align(base,p.s,p.x,0)
+      body.position.set(0,0,0)
+      body.rotation.set(0,-p.lean*.215+curve*1.8,0)
+      deck.position.copy(base.position)
+      deck.quaternion.copy(base.quaternion).multiply(body.quaternion)
+      contact.material.opacity=1
+      torso.rotation.z=-p.lean*.29
+      torso.position.x=p.lean*.082
+      torso.position.y=Math.sin(time*16)*.003
+      head.position.set(0,.554-.069*p.tuck+.037*p.drag,.476+.077*p.tuck)
+      head.rotation.set(.02-p.tuck*.175,-p.lean*.42-curve*2,p.lean*.18)
+    }
     torso.updateMatrix()
-    arms.forEach(move=>move(p,torso))
-    legs.forEach(move=>move(p))
+    arms.forEach((move,i)=>move(p,torso,fall?.joints[i]))
+    legs.forEach((move,i)=>move(p,fall?.joints[i]))
   }}
 }
 

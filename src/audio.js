@@ -3,7 +3,7 @@ export class RoadSound {
     if(!window.AudioContext)return
     if(this.ctx){this.ctx.resume();return}
     const ctx=this.ctx=new AudioContext()
-    const buffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
+    const buffer=this.noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
     const data=buffer.getChannelData(0)
     for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1
     this.wind=this.loop(buffer,'lowpass',380)
@@ -26,6 +26,20 @@ export class RoadSound {
     if(p){
       this.wind.freq.setTargetAtTime(110+p.v*31,t,.09)
       this.wheels.freq.setTargetAtTime(340+p.v*47+Math.abs(p.lean)*360,t,.055)
+    }
+  }
+  crash(){
+    if(!this.ctx)return
+    const c=this.ctx
+    for(const [delay,gain,frequency] of [[0,.85,120],[.055,.25,1600],[.77,.5,95],[.94,.18,330]]){
+      const start=c.currentTime+delay
+      const noise=c.createBufferSource(),filter=c.createBiquadFilter(),volume=c.createGain()
+      noise.buffer=this.noise
+      filter.frequency.value=frequency
+      volume.gain.setValueAtTime(gain,start)
+      volume.gain.exponentialRampToValueAtTime(.001,start+.33)
+      noise.connect(filter).connect(volume).connect(c.destination)
+      noise.start(start,delay,.34)
     }
   }
 }

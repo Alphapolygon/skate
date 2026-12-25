@@ -2,7 +2,8 @@ import * as T from '../vendor/three.module.min.js'
 import {point,bend,clamp} from './ride.js'
 import {hill} from './hill.js'
 import {rider} from './rider.js'
-import {motion} from './motion.js'
+import {motion,spray} from './motion.js'
+import {tumble} from './crash.js'
 
 export function view(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
@@ -12,8 +13,10 @@ export function view(canvas){
   const update=hill(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
   const mount=new T.Vector3()
+  let impact,simulateFall
   const effects=new T.Group()
   const animate=motion(cam,effects)
+  const scatter=spray(scene)
   scene.add(cam)
   const lamp=new T.PointLight(0xffdfae,0,20,1.3)
   scene.add(lamp)
@@ -27,10 +30,15 @@ export function view(canvas){
   return function draw({mode,r,time,opts,hour}){
     const menu=mode==='menu'
     const p=r.p,s=p.s
-    const helmet=!menu && opts.camera==='Helmet'
+    if(impact!==r.crash){
+      impact=r.crash
+      simulateFall=impact?tumble(impact):null
+    }
+    const fall=impact?simulateFall(impact.age):null
+    const helmet=!menu && !fall && opts.camera==='Helmet'
     const player=opts.rider==='Kit'?kit:pip
-    pip.pose(player===pip?p:null,time)
-    kit.pose(player===kit?p:null,time)
+    pip.pose(player===pip?p:null,time,fall)
+    kit.pose(player===kit?p:null,time,fall)
     player.head.visible=!helmet
     lamp.position.fromArray(point(s+3,p.x,2.1))
     let from,to,roll=0
@@ -41,6 +49,15 @@ export function view(canvas){
       from=point(vertical?-2.65:-2.01,-1.46+.055*pan,1.0+.03*pan)
       to=point(3,vertical?1.45:.22,vertical?1.89:.52)
       roll=-.042
+    }else if(fall){
+      const {hip}=fall, focus=s-hip.z, t=impact.age
+      const kick=opts.calm?0:Math.exp(-4*t)
+      const side=impact.side
+      cam.fov=(vertical?83:59)+kick*12
+      from=point(focus-3.1,-side*1.15,1.48+kick*.43)
+      to=point(focus,hip.x*.78,.47+hip.y*.53)
+      roll=side*(kick*.18+(opts.calm?0:.045*Math.sin(t*2.7)))
+      lamp.position.fromArray(point(focus-1,0,3))
     }else if(helmet){
       // Follow the top mount, but look along the road instead of inheriting
       // the head's full yaw during a quick left-to-right transition.
@@ -68,7 +85,8 @@ export function view(canvas){
     const light=update(s,hour,cam)
     lamp.intensity=light*26
     if(effects.parent!==player.base)player.base.add(effects)
-    animate(p,time,r.off,light>.5,!opts.calm && mode==='ride')
+    animate(p,time,r.off,light>.5,!fall && !opts.calm && mode==='ride')
+    scatter(s,opts.calm?null:impact)
     renderer.render(scene,cam)
   }
 }

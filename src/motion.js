@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {clamp} from './ride.js'
+import {clamp,point} from './ride.js'
 
 function lines(parent,count,color){
   const vertices=new T.BufferAttribute(new Float32Array(count*6),3)
@@ -48,5 +48,33 @@ export function motion(camera,board){
       }
       sparks.vertices.needsUpdate=true
     }
+  }
+}
+
+// Gravel and broken grass kick up at the impact point, then fall behind.
+export function spray(scene){
+  const chips=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshLambertMaterial(),66)
+  const tmp=new T.Object3D()
+  chips.frustumCulled=false
+  for(let i=0;i<chips.count;i++){
+    chips.setColorAt(i,new T.Color([0x93724c,0xacc354,0x594036,0xe3cc8f][i%4]))
+  }
+  scene.add(chips)
+  return (s,impact)=>{
+    chips.visible=!!impact && impact.age<1.38
+    if(!chips.visible)return
+    const t=impact.age*.75
+    for(let i=0;i<chips.count;i++){
+      const size=(.016+.009*(i%4))*clamp(2-t*2,0,1)
+      const h=.07+t*(1.55+i%11*.36)-4.9*t*t
+      const x=impact.side*(3.28-t*(2+Math.cos(i*1.53)*2.65))
+      const d=s+i%5*.08+t*(impact.v*.37+Math.sin(i*2.7)*3.9)
+      tmp.position.fromArray(point(d,x,Math.max(h,.015)))
+      tmp.rotation.set(i+t*13,t*9,i*.32+t*5)
+      tmp.scale.set(size,.55*size,i%4===1?size*2.7:size)
+      tmp.updateMatrix()
+      chips.setMatrixAt(i,tmp.matrix)
+    }
+    chips.instanceMatrix.needsUpdate=true
   }
 }

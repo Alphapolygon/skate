@@ -41,16 +41,32 @@ export function point(s,x=0,y=0) {
     mix(a.z,b.z,s-i)+x*Math.sin(angle)]
 }
 export const dt=1/120
+export const crashSeconds=2.35
 
 export function ride() {
   const p={s:0,x:0,v:4,lean:0,tuck:0,drag:0,wave:0}
-  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false}
+  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0}
+}
+
+function recover(r){
+  Object.assign(r.p,{x:Math.sign(r.p.x)*1.15,v:3.6,lean:0,tuck:0,drag:0,wave:0})
+  r.crash=null
+  r.waveEnd=-1
+  r.dx=r.off=0
 }
 
 export function step(r,input) {
   if(r.done) return
   const p=r.p
   r.time=++r.tick*dt
+  if(r.crash){
+    r.crash.age=r.time-r.crash.start
+    if(r.crash.age>=crashSeconds){
+      recover(r)
+      return 'recover'
+    }
+    return
+  }
   const curve=bend(p.s).curve, drag=input.drag||0, tuck=drag?0:input.tuck||0
   p.tuck=mix(p.tuck,tuck,dt*6)
   p.drag=mix(p.drag,drag,dt*10)
@@ -66,10 +82,13 @@ export function step(r,input) {
   r.dx=mix(r.dx,steer-drift,dt*(8-2*p.tuck+4*p.drag))
   p.x+=dt*r.dx
   if(Math.abs(p.x)>3.36){
-    // Put the board back on the asphalt. No rewinding the clock or skipping distance.
-    p.x=Math.sign(p.x)*1.6
-    p.v=3.6
-    r.dx=r.off=p.lean=p.tuck=0
+    if(p.v>6.8 || Math.abs(r.dx)>3.15){
+      r.crash={age:0,start:r.time,v:p.v,side:Math.sign(p.x),lateral:Math.abs(r.dx)}
+      r.falls++
+      p.v=0
+      return 'crash'
+    }
+    recover(r)
     return 'off'
   }
   r.off=scrub
