@@ -53,7 +53,8 @@ export function atmosphere(scene,sky,offset,hdr){
   scene.userData.horizon=env
   scene.userData.sunDir=offset
   if(hdr)scene.environment=env
-  const uniforms={dome:{value:env},tint:{value:scene.background},sunDir:{value:offset},dark:{value:0}}
+  const uniforms={haze:{value:scene.userData.air.color},sunTint:{value:scene.userData.air.sun},
+    dome:{value:env},tint:{value:scene.background},sunDir:{value:offset},dark:{value:0}}
   const dome=new T.Mesh(new T.SphereGeometry(246,48,24),new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`
@@ -65,7 +66,7 @@ export function atmosphere(scene,sky,offset,hdr){
     fragmentShader:`
       varying vec3 ray;
       uniform sampler2D dome;
-      uniform vec3 tint,sunDir;
+      uniform vec3 tint,sunDir,haze,sunTint;
       uniform float dark;
       void main(){
         vec3 dir=normalize(ray);
@@ -74,7 +75,13 @@ export function atmosphere(scene,sky,offset,hdr){
         vec3 sky=texture2D(dome,st).rgb;
         sky=mix(vec3(1.05),sky*.85,smoothstep(.43,.64,dir.y));
         vec3 halo=vec3(1.,.82,.64)*(.42*pow(light,14.)+2.6*pow(light,220.)+12.*pow(light,3500.));
-        gl_FragColor=vec4(tint*sky+halo*pow(1.-dark,3.),1.);
+        // Carry the colour of the low air up beyond the mountain skyline.
+        // The narrow warmer band strengthens as the key light turns amber.
+        float twilight=max(0.,sunTint.r-sunTint.b);
+        vec3 horizon=haze*1.94+sunTint*twilight*.43;
+        vec3 color=mix(horizon,tint*sky,smoothstep(.03,.58,dir.y));
+        color=mix(haze*.86,color,smoothstep(-.45,.08,dir.y));
+        gl_FragColor=vec4(color+halo*pow(1.-dark,3.),1.);
       }`
   }))
   dome.renderOrder=-5

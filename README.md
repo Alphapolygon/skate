@@ -49,7 +49,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/apparel.js` generates cloth textures, creased sleeves, denim and shoes. `src/helmet.js` models the shell and smoked visor.
 - `src/hill.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
-- `src/motion.js` draws dust and debris. `src/lens.js` traces wet-road reflections against scene depth and applies bloom, exposure and lens effects before drawing the HUD.
+- `src/motion.js` draws dust and debris. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
 - `src/traffic.js` defines vehicle movement, collisions and truck clearances. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
 - `src/main.js` handles input, presentation and storage. `src/audio.js` synthesizes wheel, wind and impact sounds.

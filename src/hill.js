@@ -325,20 +325,19 @@ export function hill(scene,hdr){
     scene.add(land)
     loaded=course
     day[1]=seasons[course.index].fog
-    day[4]=['#fff5e0','#ffe9c2','#e1efff','#ffebca'][course.index]
     last=undefined
   }
   const sky=new T.Group()
   scene.add(sky)
   const mountains=[]
   for(let k=0;k<3;k++){
-    const material=new T.MeshBasicMaterial({vertexColors:true,fog:false,side:T.DoubleSide})
+    const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
     mountains.push(material)
     const pos=[],colors=[]
     // Overlapping, haze-softened ridges with continuous silhouettes.
     const n=768
     function ridge(i){
-      const a=i/n*2*Math.PI,r=186-k*27
+      const a=i/n*2*Math.PI,r=208-k*22
       let h=.24-.092*k
       for(const frequency of [5,13,31,76,151,309]){
         h+=.46/frequency*Math.sin(a*frequency+k*4.3+frequency)
@@ -349,7 +348,7 @@ export function hill(scene,hdr){
     for(let j=0;j<n;j++){
       const a=ridge(j),b=ridge(j+1)
       for(const [p,top] of [[a,1],[a,0],[b,1],[b,1],[a,0],[b,0]]){
-        pos.push(p.x,top?p.y:-65,p.z)
+        pos.push(p.x,top?p.y:-110,p.z)
         const c=top?p.c:1.04
         colors.push(c,c,c)
       }
@@ -377,20 +376,22 @@ export function hill(scene,hdr){
   scene.add(sun,sun.target,ambient)
   // Interpolate local civil time. No location or network access required.
   // hour, sky, fog, hemisphere, ground bounce, key light, fill strength, key strength, headlight
-  const dark=['#122346','#203765','#87b6ff','#8365b2','#87aaff',.93,1.13,1]
-  const dawn=['#ea9581','#fac4ac','#fdd1cf','#d98786','#ffab74',1.25,1.8,.4]
-  const day=['#d9f6ff','#d3efff','#daecff','#ffdbb6','#fff5e0',.95,5.25,0]
-  const evening=['#a172a5','#ffc3a0','#ecbce5','#d88270','#ffac54',1.17,2,.34]
-  const palette=[[0,...dark],[5,...dark],[6.5,...dawn],[9,...day],[16,...day],
-    [18.5,...evening],[20.5,...dark],[24,...dark]]
+  const dark=['#15264e','#1a2b47','#87b6ff','#8365b2','#87aaff',.93,1.13,1]
+  const dawn=['#d89492','#ac8182','#fdd1cf','#d98786','#ffab74',1.25,1.8,.4]
+  const day=['#c2e6ff','#8aa6ba','#daecff','#ffdbb6','#fff5e0',.95,5.25,0]
+  const evening=['#925e93','#896873','#ecbce5','#d88270','#ffac54',1.17,2,.34]
+  const palette=[[0,dark],[5,dark],[6.5,dawn],[9,day],[16,day],
+    [18.5,evening],[20.5,dark],[24,dark]]
   const daylight=[
     ['#bde3ed','#89c3d2','#62a8b7'],['#f5d6c6','#c1a094','#937e75'],
     ['#d3e6fb','#9cc4da','#7392b0'],['#b4c6bf','#779f97','#486a65']
   ]
   const moonlight=['#293a62','#1f3252','#142741']
   scene.background=new T.Color()
+  // The lens integrates the same air over terrain, foliage and ridges.
+  const air={color:new T.Color(),sun:sun.color,density:0}
+  scene.userData.air=air
   const illuminating=atmosphere(scene,sky,offset,hdr)
-  scene.fog=new T.FogExp2(0,0)
   let last,lamps
   return (s,hour,cam,nearby)=>{
     if(nearby){
@@ -398,21 +399,22 @@ export function hill(scene,hdr){
       carShadow.set(car.x,s+gap,car.width,car.half)
     }else carShadow.set(0,-100,1,1)
     if(loaded!==course)rebuild()
-    for(const c of chunks)c.group.visible=c.start>s-80 && c.start<s+142
+    for(const c of chunks)c.group.visible=c.start>s-126 && c.start<s+172
     if(hour!==last){
       last=hour
       const i=palette.findIndex(key=>key[0]>hour)
-      const a=palette[i-1],b=palette[i],t=(hour-a[0])/(b[0]-a[0])
+      const [start,a]=palette[i-1],[end,b]=palette[i],t=(hour-start)/(end-start)
       const f=t*t*(3-2*t)
-      const colors=[scene.background,scene.fog.color,ambient.color,ambient.groundColor,sun.color]
-      colors.forEach((c,j)=>c.set(a[j+1]).lerp(new T.Color(b[j+1]),f))
-      ambient.intensity=mix(a[6],b[6],f)
-      sun.intensity=mix(a[7],b[7],f)
-      lamps=mix(a[8],b[8],f)
+      const colors=[scene.background,air.color,ambient.color,ambient.groundColor,sun.color]
+      colors.forEach((c,j)=>c.set(a[j]).lerp(new T.Color(b[j]),f))
+      ambient.intensity=mix(a[5],b[5],f)
+      sun.intensity=mix(a[6],b[6],f)
+      lamps=mix(a[7],b[7],f)
       illuminating(lamps)
       if(hdr)ambient.intensity*=.83
-      scene.fog.density=mix(.015,.024,lamps)
-      mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).lerp(new T.Color(moonlight[j]),lamps).lerp(scene.fog.color,.28))
+      air.density=[.0063,.0049,.0067,.0074][course.index]*(1+lamps*.44)
+      mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).multiplyScalar(.33)
+        .lerp(new T.Color(moonlight[j]).multiplyScalar(.41),lamps))
       const phase=(hour-6)*Math.PI/12
       offset.set(24*Math.cos(phase-1.25),19+16*Math.max(0,Math.sin(phase)),-14).setLength(120)
       right.set(0,1,0).cross(offset).normalize()

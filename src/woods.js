@@ -131,8 +131,8 @@ export function foliage(shape,winter){
   return cache.get(key)
 }
 export const seasons=[
-  {trees:['#40784b','#496e40','#6d963e','#42684b','#739556'],field:['#616e32','#838333','#61672a'],grass:['#98a846','#829247','#a5ab54'],fog:'#dcefff'},
-  {trees:['#767349','#818146','#837645','#a07f37'],field:['#9c6746','#a57050','#a77b51'],grass:['#dac08a','#daa958','#b99b62'],fog:'#ffdeb6'},
-  {trees:['#bbd4dc','#9abccc','#a9bacc'],field:['#a4b9c9','#aabfd7','#dae3e6'],grass:['#9d9685','#aeb7c0'],fog:'#ccdee9'},
-  {trees:['#3d614a','#714929','#4c6539','#945227','#536433'],field:['#6d4a2d','#4c4725','#77532b'],grass:['#ac782b','#be5824','#b48a3a'],fog:'#e4c9a7'}
+  {trees:['#40784b','#496e40','#6d963e','#42684b','#739556'],field:['#616e32','#838333','#61672a'],grass:['#98a846','#829247','#a5ab54'],fog:'#8ba7bd'},
+  {trees:['#767349','#818146','#837645','#a07f37'],field:['#9c6746','#a57050','#a77b51'],grass:['#dac08a','#daa958','#b99b62'],fog:'#b39689'},
+  {trees:['#bbd4dc','#9abccc','#a9bacc'],field:['#a4b9c9','#aabfd7','#dae3e6'],grass:['#9d9685','#aeb7c0'],fog:'#99b1cb'},
+  {trees:['#3d614a','#714929','#4c6539','#945227','#536433'],field:['#6d4a2d','#4c4725','#77532b'],grass:['#ac782b','#be5824','#b48a3a'],fog:'#889596'}
 ]

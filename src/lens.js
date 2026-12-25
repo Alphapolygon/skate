@@ -33,7 +33,10 @@ export function lens(renderer){
         gl_FragColor=vec4(glow*.068,1.);
       }`
   })
-  const uniforms={bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective:{value:new T.Vector4()},rush:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
+  const uniforms={
+    viewToWorld:{value:new T.Matrix3()},airTint:{value:new T.Color()},sunTint:{value:new T.Color()},
+    sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
+    bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective:{value:new T.Vector4()},rush:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
     exposure:{value:1},seed:{value:0},night:{value:0}}
   const shader=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,
     vertexShader:`
@@ -52,8 +55,7 @@ export function lens(renderer){
       // Only wet pavement writes a mask into the opaque film's alpha.
       // Trace a short view-space ray against the already-rendered scene.
       // Off-camera reflections fall back to the filtered sky on the road.
-      vec3 puddle(vec2 uv,vec3 base,float wet){
-        vec3 p=vec3((uv*2.-1.)/perspective.xy,-1.)*distanceAt(uv);
+      vec3 puddle(vec3 p,vec3 base,float wet){
         vec3 normal=normalize(cross(dFdx(p),dFdy(p)));
         if(wet<.04 || p.z< -26.)return base;
         wet*=1.-smoothstep(14.,26.,-p.z);
@@ -96,6 +98,28 @@ export function lens(renderer){
         return result;
       }
       uniform float speed, exposure, seed, night, rush;
+      uniform mat3 viewToWorld;
+      uniform vec3 airTint,sunTint,sunDir;
+      uniform float density,farClip;
+      // Integrate an exponentially thinning layer along the sightline.
+      // Looking down into the valley crosses denser air than looking up
+      // at a crest. The sky dome leaves depth at the far clip plane.
+      vec3 aerialPerspective(vec3 eye,vec3 col){
+        if(eye.z> -3. || -eye.z>=farClip*.995)return col;
+        vec3 ray=viewToWorld*eye;
+        float metres=length(ray);
+        vec3 dir=ray/metres;
+        float h=clamp(ray.y*.029,-2.5,3.);
+        float layer=abs(h)<.002 ? 1.-.5*h : (1.-exp(-h))/h;
+        float depth=density*metres*smoothstep(0.,54.,metres)*(.32+.68*layer);
+        float transmittance=exp(-depth);
+        // Haze picks up more of the warm key light towards the sun.
+        float mu=max(0.,dot(dir,sunDir));
+        float scatter=.27*pow(mu,4.)+1.05*pow(mu,22.);
+        vec3 light=airTint*(.86+.25*smoothstep(-.35,.15,dir.y));
+        light+=sunTint*scatter*(1.-night)*.47;
+        return mix(light,col,transmittance);
+      }
       varying vec2 coord;
       vec3 filmGrain(vec3 col,float amount,float n){
         return col+amount*sqrt(max(col,0.0))*n;
@@ -116,12 +140,14 @@ export function lens(renderer){
         col+=texture2D(frame,uv-streak*.76).rgb*.18;
         col+=texture2D(frame,uv-streak).rgb*.15;
         col.rb+=.38*(vec2(texture2D(frame,uv+shift).r,texture2D(frame,uv-shift).b)-texture2D(frame,uv).rb);
-        col=puddle(uv,col,1.-sample0.a);
+        vec3 eye=vec3((uv*2.-1.)/perspective.xy,-1.)*distanceAt(uv);
+        col=puddle(eye,col,1.-sample0.a);
         vec2 stride=vec2(6.)/resolution;
         vec3 glow=texture2D(bloom,uv).rgb*.32;
         glow+=.17*(texture2D(bloom,uv+vec2(stride.x,0.)).rgb+texture2D(bloom,uv-vec2(stride.x,0.)).rgb
                   +texture2D(bloom,uv+vec2(0.,stride.y)).rgb+texture2D(bloom,uv-vec2(0.,stride.y)).rgb);
         col+=glow*(.21+night*.38);
+        col=aerialPerspective(eye,col);
         // Slightly cool overexposed highlights, with less contrast after dark.
         col*=exposure*(1.-edge*edge*.39);
         col*=mix(vec3(1.),vec3(.99,1.04,1.12),smoothstep(.15,.83,col.g));
@@ -154,6 +180,13 @@ export function lens(renderer){
     uniforms.exposure.value=T.MathUtils.lerp(1.54+(still?0:.11*Math.sin(t*1.8)),1.08,night)
     renderer.setRenderTarget(film)
     renderer.render(scene,cam)
+    const {air,sunDir}=scene.userData
+    uniforms.viewToWorld.value.setFromMatrix4(cam.matrixWorld)
+    uniforms.sunDir.value.copy(sunDir).normalize()
+    uniforms.airTint.value.copy(air.color)
+    uniforms.sunTint.value.copy(air.sun)
+    uniforms.density.value=air.density
+    uniforms.farClip.value=cam.far
     bloom.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4))
     quad.material=blur
     renderer.setRenderTarget(bloom)
