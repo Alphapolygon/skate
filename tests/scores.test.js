@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import worker,{RunVerifier} from '../worker/index.js'
 import {version,raceRide,encode,advance,pack,verify} from '../src/run.js'
 import {selectTrack,bend,clamp} from '../src/ride.js'
-import {compatible,rebuild,crossing} from '../src/personal.js'
+import {compatible,rebuild,crossing,lightChanges} from '../src/personal.js'
 import {position} from '../src/traffic.js'
 
 const race={track:0,rush:false,seed:491}
@@ -31,6 +31,21 @@ function pilot(config=race){
   assert.ok(r.done)
   return {r,words,body:{name:'KIT',version,inputs:pack(words)}}
 }
+
+test('saved ghosts retain a fixed midnight and lighting changes made during pauses',()=>{
+  const {r,body}=pilot()
+  const run={race,version,time:r.time,hour:0,rider:'Kit',inputs:body.inputs,lighting:[]}
+  const {frames}=rebuild(run,false)
+  assert.ok(frames.every(f=>f.hour===0))
+  assert.deepEqual(lightChanges(frames),[])
+  for(const frame of frames){
+    if(frame.time>3)frame.hour=frame.time>15?19.5:6.25
+  }
+  run.lighting=lightChanges(frames)
+  assert.equal(run.lighting.length,2)
+  assert.deepEqual(rebuild(run,false).frames.map(f=>f.hour),frames.map(f=>f.hour))
+  assert.equal(rebuild({...run,lighting:[[5,24]]},false),null)
+})
 
 test('personal ghost rebuilds the exact ride, isolates tracks and modes and rejects bad archives',()=>{
   const {r,body}=pilot()

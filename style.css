@@ -107,7 +107,23 @@ footer{gap:24px}
 #rider b{display:block;color:var(--accent);font:22px/.98 Cond}
 #rider i{width:32px;height:32px;border-radius:50%;background:linear-gradient(90deg,#ffb609 33%,#fff5dc 33% 39%,#142128 39% 61%,#fff5dc 61% 67%,#ffb609 67%);box-shadow:inset 0 -5px 1px #0003}
 #rider.kit i{background:#ff5431}
-#stage{margin-right:auto;white-space:nowrap}
+#stage{margin-right:auto;white-space:nowrap;min-height:40px;gap:6px}
+#stage:hover{color:var(--accent)}
+.sunPreview :is(header,#menu,footer,#shade){visibility:hidden}
+.sunPreview #screen{place-items:end center;background:none;backdrop-filter:none;padding-bottom:max(16px,4vh)}
+.sunPreview #panel{padding:18px 26px 20px;width:min(460px,100%);background:#0b2021f2}
+.sunPreview #panel h2{margin:0 0 10px;font:18px Cond;text-transform:uppercase;letter-spacing:.07em}
+.sunInfo,.sunScale{display:flex;align-items:center;font:18px Cond;text-transform:uppercase;letter-spacing:.05em;gap:12px}
+#sunReadout{font:36px/1.2 Anton;letter-spacing:.02em}
+#deviceTime{margin-left:auto;border-radius:4px;padding:9px 12px;background:#ffffff13;font:16px Cond;text-transform:uppercase}
+#deviceTime[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px}
+#deviceTime[aria-pressed=true]::before{content:'✓ '}
+#sunTime{display:block;width:100%;margin:4px 0 0;height:40px;appearance:none;cursor:pointer;touch-action:none;background:linear-gradient(90deg,#415580 12%,#ffa16c 26%,#b4e1f7 40% 62%,#ffa16c 76%,#415580 89%) center/100% 8px no-repeat}
+#sunTime::-webkit-slider-thumb{appearance:none;background:var(--accent);width:20px;height:20px;border-radius:50%;border:3px solid var(--ink);box-shadow:0 0 0 1px #fff}
+#sunTime::-moz-range-thumb{background:var(--accent);width:14px;height:14px;border-radius:50%;border:3px solid var(--ink);box-shadow:0 0 0 1px #fff}
+.sunScale{justify-content:space-between;font-size:14px;color:#c8d6cf;margin-top:-5px}
+.sunPreview #panel .primary{font-size:19px;margin:16px auto 0}
+@media(max-width:380px){.sunPreview #panel{padding-inline:15px}.sunInfo{gap:6px}#deviceTime{padding-inline:7px}}
 #localTime::before{content:'◷';color:var(--accent);font:23px sans-serif;vertical-align:-1px;margin-right:8px}
 #scores{background:#091c20bb;padding:11px 16px;border-radius:5px}
 #scores svg{color:var(--accent);width:1.28em}

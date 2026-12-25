@@ -2,7 +2,7 @@
 
 [Play on GitHub Pages](https://alphapolygon.github.io/skate/) · [Leaderboard setup and privacy](CLOUDFLARE.md)
 
-Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp. The fictional valley has sunrise at 05:45 and sunset at 19:30 local time. No location access is needed. The replay uses the time recorded during the run.
+Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Each page load starts with device time. Select the title-screen clock or **Settings → Time of day** to preview the lighting and hold it at a specific minute for this session. Choose **Device time** to follow the clock again. The sky, shadows and automatic headlamp follow your selection. The fictional valley has sunrise at 05:45 and sunset at 19:30 local time. No location access is needed. The replay uses the time recorded during the run.
 
 ## Play
 

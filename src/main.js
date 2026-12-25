@@ -2,7 +2,7 @@ import {structures} from './landmarks.js'
 import {chart} from './map.js'
 import {tracks,unlockedThrough} from './tracks.js'
 import {rankings} from './scores.js'
-import {compatible,rebuild,crossing} from './personal.js'
+import {compatible,rebuild,crossing,lightChanges} from './personal.js'
 import {raceRide,encode,advance,limit,pack,version} from './run.js'
 import {course,selectTrack,ride,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
 import {touchControls,pulse} from './input.js'
@@ -89,7 +89,7 @@ function loadGhost(){
 }
 function remember(){
   if(words.length!==r.tick || (personal()?.time<=r.time && loadGhost()))return
-  const run={race,version,time:r.time,hour:frames[0].hour,rider:opts.rider,inputs:pack(words)}
+  const run={race,version,time:r.time,hour:frames[0].hour,lighting:lightChanges(frames),rider:opts.rider,inputs:pack(words)}
   lastArchive=run
   playbackCache={time:run.time,rider:run.rider,frames}
   save(personalKey(),run)
@@ -123,10 +123,39 @@ function ghostMenu(){
     [['Race ghost',raceGhost,'primary'],['Watch best replay',watchBest],
      [opts.ghost?'Switch ghost off':'Switch ghost on',()=>{toggleGhost();home()}]],home)
 }
+// A manual time belongs to this page only. Never save it with player options.
+let fixedMinutes=null
 function syncTime(){
   const local=new Date()
-  hour=local.getHours()+local.getMinutes()/60+local.getSeconds()/3600
-  text('localTime',local.toTimeString().slice(0,5)+' · '+(hour<5||hour>=20.5?'Night':hour<8?'Dawn':hour<17?'Day':'Dusk'))
+  const auto=fixedMinutes===null
+  const minutes=fixedMinutes??(local.getHours()*60+local.getMinutes())
+  hour=minutes/60+(auto?local.getSeconds()/3600:0)
+  const hhmm=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
+  const phase=hour<5||hour>=20.5?'Night':hour<8?'Dawn':hour<17?'Day':'Dusk'
+  text('localTime',hhmm+' · '+phase)
+  if($('screen').hidden)return
+  if($('timeLabel'))text('timeLabel',(auto?'Device · ':'')+hhmm+' ›')
+  const slider=$('sunTime')
+  if(!slider)return
+  slider.value=minutes
+  slider.setAttribute('aria-valuetext',hhmm+' · '+phase)
+  text('sunReadout',hhmm)
+  text('sunPhase',phase)
+  $('deviceTime').setAttribute('aria-pressed',auto)
+}
+function timePicker(done){
+  const signal=dialog('Time of day',
+    '<div class="sunInfo"><output id="sunReadout" for="sunTime"></output><em id="sunPhase"></em>'+
+    '<button id="deviceTime">Device time</button></div>'+
+    '<input type="range" id="sunTime" min="0" max="1439" step="1" aria-label="Time of day">'+
+    '<div class="sunScale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>',
+    [['Done',done,'primary']],done)
+  document.body.classList.add('sunPreview')
+  signal.addEventListener('abort',()=>document.body.classList.remove('sunPreview'))
+  $('sunTime').oninput=e=>{fixedMinutes=e.target.valueAsNumber;syncTime()}
+  $('deviceTime').onclick=()=>{fixedMinutes=null;syncTime()}
+  syncTime()
+  $('sunTime').focus()
 }
 syncTime()
 setInterval(syncTime,1000)
@@ -300,12 +329,15 @@ function settings(){
   dialog('Settings',
     '<button id="viewpoint" class="row" style="width:100%">Camera <span>'+opts.camera+' ↻</span></button>'+
     '<button id="detail" class="row" style="width:100%">Graphics <span></span></button>'+
+    '<button id="timeOfDay" class="row" style="width:100%">Time of day <span id="timeLabel"></span></button>'+
     [['ghost','Race personal ghost'],['calm','Reduced motion'],['rumble','Controller vibration'],['toggle','Toggle tuck and drag']].map(([k,label])=>
       '<label class="row">'+label+'<input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'></label>').join('')+
     '<p>Choose an action to change its key.</p>'+
     Object.keys(defaults).map(k=>'<button class="row" style="width:100%" data-bind="'+k+'">'+k+'<kbd>'+key(k)+'</kbd></button>').join(''),
     [['Done',back,'primary'],['Reset keys',()=>{opts.keys={...defaults};save('options',opts);settings()}]],back)
   const detail=$('detail')
+  syncTime()
+  $('timeOfDay').onclick=()=>timePicker(settings)
   const label=()=>detail.querySelector('span').textContent=graphics[opts.quality]+' ↻'
   label()
   detail.onclick=()=>{
@@ -501,6 +533,11 @@ function poll(){
       else if(mode==='menu' && $('screen').hidden && k==='boost')chooseMode(!rush)
       else if(mode==='menu' && $('screen').hidden && k==='camera')trackList()
       else if(mode==='menu' && $('screen').hidden && (k==='prev'||k==='next'))selectRider()
+      else if(document.body.classList.contains('sunPreview') && (k==='prev'||k==='next')){
+        const slider=$('sunTime')
+        slider.valueAsNumber=(slider.valueAsNumber+(k==='prev'?1425:15))%1440
+        slider.dispatchEvent(new Event('input'))
+      }
       else if(k==='wave'){
         if(!$('screen').hidden)($('panel').querySelector(':focus')||$('panel').querySelector('button'))?.click()
         else start()
@@ -589,6 +626,7 @@ $('help').onclick=help
 $('pause').onclick=pause
 $('skip').onclick=results
 $('options').onclick=settings
+$('stage').onclick=()=>timePicker(home)
 $('scores').onclick=leaderboard
 $('personal').onclick=ghostMenu
 $('prev').onclick=$('next').onclick=$('rider').onclick=selectRider
