@@ -1,5 +1,7 @@
 # Keep Rolling
 
+[Play on GitHub Pages](https://alphapolygon.github.io/skate/) · [Leaderboard setup and privacy](CLOUDFLARE.md)
+
 Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp. The fictional valley has sunrise at 05:45 and sunset at 19:30 local time. No location access is needed. The replay uses the time recorded during the run.
 
 ## Play
@@ -70,6 +72,15 @@ The helmet view follows your lean. Cycle views during a descent or choose a came
 Every track has three cumulative splits and a separate local top ten. The comparison uses the best time for your selected track. Records and unlocks stay in this browser and are lost if site data is cleared. When storage is unavailable they last only until reload.
 
 Each finish starts an automatic replay with roadside, tracking and chase cameras. Choose **Skip to results** to see your peak speed, splits and rank. Select **Watch replay** for another viewing. The current run stays available through the results screen. The fastest recorded run is also saved for Ghost. Reduced motion uses a steady chase camera in replay.
+
+## Release checks
+
+1. Run `node --test` with Node.js 22.13 or later. The score tests use the built-in SQLite module.
+2. Start a Time Trial with a fresh browser profile. Finish The Mill Road, check the unlock and switch to Rush. The unlock carries across modes. Times and ghosts stay separate.
+3. In Rush, spend the starting charge, build another by clearing a truck and try braking while boosted. Check that the time keeps running through a crash.
+4. In the automatic replay, jump to a highlight, change cameras, scrub backward over the crash and slow it down. Check that the time on the results screen still matches the finish.
+5. Reload, choose Ghost and race the saved line. Check that the pace gap responds and that the new traffic can pass through the ghost.
+6. On Pages, check World and Country for each course and mode. Use the isolated Worker in [CLOUDFLARE.md](CLOUDFLARE.md) for test submissions.
 
 ## Project
 

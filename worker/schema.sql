@@ -27,4 +27,3 @@ CREATE TABLE IF NOT EXISTS bests (
 );
 CREATE INDEX IF NOT EXISTS standings ON bests
   (region,weekly,week,track,rush,metric,value DESC,achieved,id);
-
