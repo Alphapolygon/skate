@@ -147,6 +147,7 @@ export function shafts(film,perspective,compact){
 // silhouettes must stay solid even if the next pixel sees open sky.
 export const scatterGLSL=`
   uniform sampler2D beams,bounceMap;
+  uniform float mist;
   uniform float daylight;
   uniform vec2 beamPixel;
   float phaseHG(float mu,float g){
@@ -183,7 +184,7 @@ export const scatterGLSL=`
     float lit=totals.x/max(norm,.16);
     // Let long sunlit gaps fall away into the existing valley haze.
     float falloff=1.-.33*smoothstep(29.,94.,length(eye));
-    return base+sunTint*daylight*phase*lit*reach*falloff*.154;
+    return base+sunTint*daylight*mist*phase*lit*reach*falloff*.154;
   }`
 
 // A tiny ping-pong buffer keeps the camera's exposure on the GPU. Meter the

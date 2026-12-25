@@ -1,8 +1,10 @@
 import * as T from '../vendor/three.module.min.js'
 import {point,bend,clamp,mix} from './ride.js'
+import {reflections} from './reflections.js'
 import {vehicles} from './vehicles.js'
 import {lens} from './lens.js'
 import {shot} from './replay.js'
+import {cloth} from './apparel.js'
 import {breeze} from './woods.js'
 import {hill} from './hill.js'
 import {ghost} from './ghost.js'
@@ -22,6 +24,7 @@ export function view(canvas){
   const scuffs=slides(scene)
   const update=hill(scene,renderer.extensions.has('EXT_color_buffer_float'),scuffs)
   const traffic=vehicles(scene)
+  const probe=reflections(renderer,scene)
   const pip=rider(scene,false),kit=rider(scene,true)
   const shadow=ghost(scene)
   const mount=new T.Vector3()
@@ -36,6 +39,7 @@ export function view(canvas){
   scene.add(cam)
   const lamp=new T.SpotLight(0xffe6bf,0,29,.54,.75,1.15)
   scene.add(lamp,lamp.target)
+  scene.traverse(obj=>{if(obj.isLight)obj.layers.enable(2)})
   let quality=2
   function resize(){
     cam.aspect=innerWidth/innerHeight
@@ -49,7 +53,10 @@ export function view(canvas){
     breeze.value=opts.calm?0:time
     const menu=mode==='menu',prepare=mode==='prepare'
     const p=r.p,s=p.s
-    const nearby=traffic.place(r)
+    const impacts=(r.falls||0)-(r.crash?.age<.17 ? 1 : 0)
+    const wear=clamp(impacts*.62,0,1)
+    cloth.value.set(time,opts.calm||r.crash?0:clamp(p.v/31,0,1),wear)
+    const nearby=traffic.place(r,opts.calm?0:rate)
     if(impact?.start!==r.crash?.start || (r.crash && r.crash.age<impact.age)){
       simulateFall=r.crash?tumble(r.crash,r):null
     }
@@ -89,6 +96,14 @@ export function view(canvas){
       cam.fov=cut.fov
       from=cut.from
       to=cut.to
+      if(fixed){
+        // A little operator drift without moving the tripod or inheriting
+        // a different camera history when scrubbing the same recording.
+        const scale=Math.min(1,cam.fov/28)
+        roll=.004*Math.sin(3.14*time)
+        to[1]+=scale*(.024*Math.sin(4.7*time)+.01*Math.sin(11*time))
+        cam.fov*=1+.004*Math.sin(5.2*time)
+      }
     }else if(helmet){
       // Follow the top mount, but look along the road instead of inheriting
       // the head's full yaw during a quick left-to-right transition.
@@ -146,9 +161,9 @@ export function view(canvas){
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
     const light=update(s,hour,cam,nearby,player,fall,lamp)
-    traffic.lights(cam,light)
+    traffic.lights(cam,light,quality)
     lamp.intensity=light*(fall?29:39)
-    air(s,time,cam,light,!opts.calm,player)
+    air(s,time,cam,light,!opts.calm,player,nearby)
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && (prepare||mode==='ride'||mode==='replay' && !trackside))
     const debris=opts.calm || impact?.vehicle!=null?null:impact
@@ -166,10 +181,14 @@ export function view(canvas){
       if(fixed){
         direction.fromArray(point(s+.5,p.x)).sub(mount.fromArray(point(s-.5,p.x)))
         direction.transformDirection(cam.matrixWorldInverse)
+        const lag=clamp(direction.z*p.v*.023,-.54,.54)
+        focus.depth=Math.max(.5,focus.depth+lag)
+        focus.band=Math.max(focus.band,Math.abs(helmetPosition.z+focus.depth)+.12)
         focus.pan.set(direction.x,direction.y).multiplyScalar(
           Math.min(rate,1)*p.v*cam.projectionMatrix.elements[5]/(2*focus.depth*210))
       }
     }
+    if(!prepare)probe(s,time,quality,!helmet || !!nearby)
     capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare,quality,helmet,fall||menu||trackside?null:mode+opts.camera)
     return surface
   }

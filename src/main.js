@@ -20,8 +20,10 @@ const sound=new RoadSound()
 const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',boost:'ShiftLeft',retry:'KeyR',camera:'KeyC',ghost:'KeyG'}
 const cameras=['Helmet','Low chase','High chase']
 const graphics=['Low','Medium','High','Ultra']
-const opts={quality:matchMedia('(pointer:coarse)').matches?1:2,calm:matchMedia('(prefers-reduced-motion: reduce)').matches,rider:riders[0],
+const defaultQuality=matchMedia('(pointer:coarse)').matches?1:2
+const opts={quality:defaultQuality,calm:matchMedia('(prefers-reduced-motion: reduce)').matches,rider:riders[0],
   ghost:false,toggle:false,mute:false,rumble:true,...read('options')}
+if(!Number.isInteger(opts.quality)||!graphics[opts.quality])opts.quality=defaultQuality
 if(!riders.includes(opts.rider))opts.rider=riders[0]
 opts.keys={...defaults,...opts.keys}
 if(!cameras.includes(opts.camera))opts.camera=opts.high?'High chase':'Helmet'
@@ -374,7 +376,7 @@ function replay(){
 }
 function playback(elapsed){
   if(document.hidden){sound.update(null);return}
-  const rate=controls.speed
+  const rate=controls.speed(opts.calm)
   const audible=rate>0 && !seeking && !opts.mute
   if(!seeking)playhead=Math.min(r.time,playhead+elapsed*rate)
   seeking=false

@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {aperture} from '../src/aperture.js'
 import {ride,step,length,point} from '../src/ride.js'
-import {record,sample,mounts,shot,highlights,jump,passShots} from '../src/replay.js'
+import {record,sample,mounts,shot,highlights,jump,passShots,impactRate} from '../src/replay.js'
 
 test('replay keeps the actual pose, clock and exact finish between sample ticks',()=>{
   const r=ride(),frames=[]
@@ -33,6 +33,9 @@ test('crash playback stays at the verge until recovery and can be watched twice'
   assert.ok(frames.length>60)
   const impact=frames[1]
   assert.equal(impact.crash.age,0)
+  assert.equal(sample(frames,0).falls,0)
+  assert.equal(sample(frames,impact.time+.12).falls,1)
+  assert.equal(sample(frames,r.time).falls,1)
   assert.equal(sample(frames,impact.time-.001).crash,null)
   for(let i=0;i<2;i++){
     const fall=sample(frames,impact.time+.42)
@@ -42,6 +45,24 @@ test('crash playback stays at the verge until recovery and can be watched twice'
     assert.equal(sample(frames,r.time).crash,null)
     assert.equal(sample(frames,r.time).p.x,1.15)
   }
+})
+
+test('impact slowdown respects the recording boundaries and eases back to full speed',()=>{
+  assert.equal(impactRate(-.01),1)
+  assert.equal(impactRate(0),.4)
+  assert.equal(impactRate(.54),.4)
+  for(let i=55;i<105;i++)assert.ok(impactRate(i/100)>=impactRate((i-1)/100))
+  assert.equal(impactRate(1.04),1)
+})
+
+test('camera flights repeat on scrub and give way to structures, passes and reduced motion',()=>{
+  const snap=(s,calm=false,pass)=>shot({s,x:.6},16/9,calm,new Map(),pass)
+  const flight=snap(194)
+  assert.ok(flight.aerial)
+  assert.ok(!snap(690).aerial)
+  assert.ok(!snap(194,true).aerial)
+  assert.ok(!snap(194,false,{low:true,x:0}).aerial)
+  assert.deepEqual(snap(194),flight)
 })
 
 test('replay markers prefer truck slides and do not duplicate persistent contact events',()=>{

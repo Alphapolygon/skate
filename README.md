@@ -28,7 +28,7 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Seek three seconds | ← / → | D-pad |
 | Skip replay | Esc | A or B |
 
-During a replay, scrub the timeline to review a turn. Cyan diamonds mark near misses and truck slides. Orange diamonds mark crashes. **Highlight** jumps to the approach. Replay cameras start at trackside and cycle through the helmet and two chase views without changing your riding camera.
+During a replay, scrub the timeline to review a turn. Cyan diamonds mark near misses and truck slides. Orange diamonds mark crashes. **Highlight** jumps to the approach. Trackside mixes aerial passes with roadside telephoto shots and eases down to 0.4× for the first part of a crash. Choosing a rate with V or enabling Reduced motion turns off automatic slow motion. Recorded times are unchanged. Replay cameras start at trackside and cycle through the helmet and two chase views without changing your riding camera.
 
 Trackside keeps the rider in focus as the background softens. Roadside cameras pan with the board and hold a single angle through overtakes. The controls fade away during playback. Move the mouse to bring them back, or press **H** or tap the picture to toggle them manually, even while paused.
 
@@ -71,7 +71,7 @@ Brush the verge and you'll scrub speed. Leave the road at speed or with a hard s
 
 Slide a thumb between the steering arrows to ease into a turn while your other thumb controls speed. Compatible gamepads provide short pulses for boosts, truck slides, passes and crashes. Turn controller vibration off in Settings. Reduced motion also disables vibration.
 
-Settings → Graphics cycles through Low, Medium, High and Ultra. Low caps resolution and skips ambient occlusion and camera motion blur. Medium adds contact shading and directional blur. High and Ultra sample reflected colour from nearby surfaces, with denser shading and higher resolution on Ultra. Touch devices default to Medium and desktops to High. Reduced motion keeps the foliage still and disables camera smear and skew.
+Settings → Graphics cycles through Low, Medium, High and Ultra. Low caps resolution and skips ambient occlusion and camera motion blur. Medium adds contact shading and directional blur. High and Ultra sample reflected colour from nearby surfaces and capture scenery in the visor, vehicle paint and glass, with denser shading and higher resolution on Ultra. Touch devices default to Medium and desktops to High. Reduced motion keeps the foliage still and disables camera smear and skew.
 
 The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls for tuck and drag.
 

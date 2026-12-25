@@ -30,7 +30,9 @@ function weave(denim){
 const knit=weave(false),twill=weave(true)
 export function fabric(color,denim=false){
   const map=denim?twill:knit
-  return new T.MeshStandardMaterial({color,map,roughness:denim?.86:.74,bumpMap:map,bumpScale:.0012})
+  const material=new T.MeshStandardMaterial({color,map,roughness:denim?.86:.74,bumpMap:map,bumpScale:.0012})
+  material.onBeforeCompile=weathering
+  return material
 }
 
 // Start with a closed unit cylinder. Each row describes an elliptical
@@ -55,6 +57,28 @@ export function limb(r,end){
     return [radius,radius,t-.5,0,.33+.67*Math.abs(2*t-1)]
   },.0065)
 }
+// A shared time and wear signal keeps the sleeves, hood and trousers in
+// sync across scrubbing, camera changes and retries.
+export const cloth={value:new T.Vector3()}
+function weathering(shader){
+  shader.uniforms.cloth=cloth
+  shader.vertexShader='uniform vec3 cloth;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float phase=uv.y*27.-cloth.x*21.+position.z*19.;
+    float wave=sin(phase)+.42*sin(phase*1.72+position.x*37.);
+    float flex=sin(3.14159*uv.y)*smoothstep(.012,.065,abs(position.x));
+    transformed+=normal*wave*cloth.y*.0038*flex;
+  `)
+  shader.fragmentShader='uniform vec3 cloth;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    vec2 q=fract(vMapUv)-vec2(.26,.65);
+    float scuff=1.-smoothstep(.02,.155,length(q*vec2(1.,.75)));
+    float scrape=sin(420.*q.y+q.x*75.+sin(q.x*29.));
+    float abrasion=scuff*cloth.z*(.25+.48*smoothstep(.22,.91,scrape));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.24,.18),abrasion);
+  `)
+}
+
 export function jacket(parent,coat){
   const shape=t=>[.201+.049*Math.sin(2.42*t)**2-.082*t**12,
     .123+.023*sin(t*PI)-.033*t**9,.67*t-.192,-.255-.084*t]

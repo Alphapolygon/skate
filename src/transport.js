@@ -1,4 +1,4 @@
-import {highlights,jump} from './replay.js'
+import {highlights,jump,impactRate} from './replay.js'
 import {clamp} from './ride.js'
 
 // Replay controls are independent of riding controls. Seeking and changing
@@ -7,7 +7,7 @@ export function transport({cameras,format,text,position,seek}){
   const $=id=>document.getElementById(id)
   const slider=$('seek'),play=$('play')
   const angles=['Trackside',...cameras],rates=[1,.5,.25,2]
-  let angle,rate,marks,end,paused,dragging
+  let angle,rate,marks,end,paused,dragging,manual
   let hideAt=Infinity
   const screen=document.body.classList
   function reveal(){
@@ -40,6 +40,7 @@ export function transport({cameras,format,text,position,seek}){
         pause(!paused)
         break
       case 'rate':
+        manual=true
         rate=(rate+1)%rates.length
         text('rate',rates[rate]+'×')
         break
@@ -71,6 +72,7 @@ export function transport({cameras,format,text,position,seek}){
       slider.max=end
       slider.value=0
       angle=rate=0
+      manual=false
       text('lens',angles[0])
       text('rate','1×')
       dragging=false
@@ -96,7 +98,13 @@ export function transport({cameras,format,text,position,seek}){
       text('moment',at?.kind||'')
     },
     get camera(){return angles[angle]},
-    get speed(){return paused||dragging?0:rates[rate]},
+    speed(calm){
+      const t=position()
+      const impact=!manual && !angle && !calm && marks.find(m=>m.kind==='Wipeout' && t>=m.time && t<m.time+1.04)
+      const speed=impact?impactRate(t-impact.time):rates[rate]
+      text('rate',(impact?Number(speed.toFixed(1)):speed)+'×')
+      return paused||dragging?0:speed
+    },
     key(e){
       if(e.code==='KeyH'){
         if(!e.repeat)toggle()

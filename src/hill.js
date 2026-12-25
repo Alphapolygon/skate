@@ -195,6 +195,39 @@ function bank(s,x){
   }
   return mix(hillside,-depth*T.MathUtils.smoothstep(u,3.32,7.5),depth?gap:0)
 }
+// A level foundation and local frame keep the roof and windows together
+// even on cambered slopes. All posts and walls stay beyond the guardrail.
+function cabin(put,s,side,industrial){
+  const origin=point(s,side*8.15,bank(s,side*8.15))
+  const yaw=-bend(s).angle
+  function part(shape,x,y,z,color,w,h,d,pitch=0){
+    put(shape,[origin[0]+x*Math.cos(yaw)+z*Math.sin(yaw),origin[1]+y,
+      origin[2]-x*Math.sin(yaw)+z*Math.cos(yaw)],color,w,h,d,yaw,0,pitch)
+  }
+  part(box,0,-.8,0,'#5d5750',5.38,3.8,6.34)
+  part(box,0,2.1,0,industrial?'#41515a':'#813c27',5.4,3.1,6.4)
+  for(let i=0;i<14;i++){
+    const z=i*.46-3
+    part(industrial?box:plank,-side*2.71,2.07,z,industrial?'#727375':'#ac6841',.12,3,.094)
+  }
+  for(const k of [-1,1]){
+    part(box,0,4.23,k*1.82,industrial?'#263645':'#30363a',6.25,.21,4.05,k*.326)
+    part(box,0,4.84,k*.09,'#504b4a',6.34,.16,.28)
+    part(box,0,3.89,k*.93,industrial?'#465661':'#663724',5.39,.68,1.94)
+    for(const z of [k*2.19,k*.79]){
+      part(box,-side*2.83,2.24,z,'#242325',.12,1.22,1.02)
+      part(fixture,-side*2.91,2.24,z,industrial?'#83aaab':'#eba452',.04,.91,.79)
+      part(box,-side*2.95,2.24,z,'#413533',.05,.96,.052)
+      part(box,-side*2.95,2.25,z,'#413533',.05,.06,.82)
+    }
+  }
+  part(box,1.45,4.88,1.4,'#653d30',.66,industrial?6.6:2,.62)
+  if(industrial){
+    for(const y of [6.8,7.8])part(box,1.45,y,1.4,'#eadfc4',.69,.38,.65)
+    part(fixture,1.45,8.35,1.4,'#ff3620',.22,.25,.22)
+  }
+}
+
 function terrain(scene,shadow){
   const season=seasons[course.index],greens=season.field
   const ridge=course.index===1,winter=course.index===2,hollow=course.index===3
@@ -277,12 +310,32 @@ function terrain(scene,shadow){
             put(rock,at(3.03+.23*drift,size*.21,s+.155*j),'#928475',size*1.45,size,size*1.94,j)
           }
         }
+        // Tufts just outside the white line frame the low tripod pans.
+        if(!built && !winter && Math.abs(s%240-139)<3){
+          const h=.29+.21*Math.abs(Math.cos(s*4.6))
+          put(grass,at(3.29,h*.44),season.grass[2],.64,h,.64,yaw+.4)
+        }
+        const cluster=side>0?116:294
+        const offset=((s-cluster+576)%384)-192
+        const buildings=!ridge&&!winter&&Math.abs(s-(span.start+span.end)*.5)>88
+        if(buildings && offset===0)cabin(put,s,side,hollow)
+        if(winter && !built && s%2===0){
+          const h=.29+.18*Math.sin(.126*s+side)+.145*Math.cos(.26*s)
+          put(rock,at(4.52,h*.19),'#d0e2f5',.94,h+.31,1.95,yaw,.12)
+          put(rock,at(3.69,.016),'#b2cfe7',.51,.08+h*.27,1.48,yaw)
+        }
         // Exposed rock cuts alternate with open sections on Copper Ridge.
         const cliff=ridge && (side===-1?Math.cos(s*.021)>-.41:Math.sin(s*.023)<-.64)
         if(cliff && s%3===0){
           const h=3+random()*5,d=9+random()*2
           put(crag.geometry,at(d,h*.16),pick(['#885136','#ac704c','#995339','#734431']),3.65,h,4.3,random()*2,.12)
         }
+        if(ridge && cliff && s%8===0 && !built){
+          const h=7+4*Math.sin(s*.059)
+          put(crag.geometry,at(15,h*.67),'#97583a',5,h,6,yaw,.09)
+        }
+        const valley=(ridge&&!cliff&&Math.sin(s*.025+side*2)>.07) ||
+          (hollow&&side===1&&!built&&Math.cos(s*.021)>.76&&s>60)
         const count=cliff?0:ridge?1:2
         for(let j=0;j<count;j++){
           const d=5.1+random()*12
@@ -291,13 +344,14 @@ function terrain(scene,shadow){
           if(j===1 && random()>(hollow?.78:.38))continue
           const t=s+random(),h=(6+random()*12)*(ridge?.65:1),w=h*(.32+random()*.18)
           const twist=random(),tint=pick(season.trees),angle=random()*3
-          if(built && d<8.5)continue
+          if((built && d<8.5)||valley||(buildings && Math.abs(offset)<6 && d<12))continue
           put(trunk,at(d,h*.25-.4,t),'#49332b',w*.035,h*.56+1,w*.035,twist)
           put(spruce,at(d,h*.5,t),tint,w,h,w,angle)
         }
         if(s%3===0){
           const h=10+random()*13
-          put(spruce,at(18+random()*5,h*.43),pick(season.trees),h*.45,h,h*.45,random()*3)
+          const outer=at(18+random()*5,h*.43),color=pick(season.trees),rot=random()*3
+          if(!valley)put(spruce,outer,color,h*.45,h,h*.45,rot)
         }
         if((s%9===0 && bend(s).curve*side<-.013) || side===-1 && s===12){
           put(box,at(3.68,.7),'#373532',.08,1.45,.08,yaw)
@@ -381,6 +435,7 @@ export function hill(scene,hdr,scuffs){
     shade.cover.set(span.start,span.end,baySpacing(span),span.cover)
     shade.tint.set(span.light)
     lamp.color.copy(shade.tint)
+    land.traverse(obj=>obj.layers.enable(2))
     scene.add(land)
     loaded=course
     day[1]=seasons[course.index].fog
@@ -417,6 +472,23 @@ export function hill(scene,hdr,scuffs){
     geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
     sky.add(new T.Mesh(geo,material))
   }
+  // A band of distant windows follows the valley skyline after dark.
+  const windows=[],tints=[]
+  for(let i=0;i<1900;i++){
+    const a=2*Math.PI*i/1900,block=Math.floor(i/9)
+    const y=-14+6*Math.cos(5*a)+2*Math.sin(block*13.47)
+    for(let j=0;j<3;j++){
+      if(Math.sin(i*31.4+j*9.3)<-.2)continue
+      windows.push(152*Math.cos(a),y+j*.96,152*Math.sin(a))
+      tints.push(1,.52+.24*Math.cos(i),.21+.49*Math.abs(Math.sin(i)))
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(windows,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+  const city=new T.Points(geo,new T.PointsMaterial({vertexColors:true,size:.62,
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false}))
+  sky.add(city)
   const sun=new T.DirectionalLight()
   sun.castShadow=true
   // Cover the visible road plus the tree crowns casting across it. Keep the
@@ -452,7 +524,8 @@ export function hill(scene,hdr,scuffs){
   const air={color:new T.Color(),sun:sun.color,density:0,daylight:0,shadow:sun.shadow}
   scene.userData.air=air
   const illuminating=atmosphere(scene,sky,offset,hdr)
-  let last,lamps
+  sky.traverse(obj=>obj.layers.enable(2))
+  let last,lamps,haze
   return (s,hour,cam,nearby,player,fall,beam)=>{
     // Express the road and the four touch points in the same frame.
     // The projected shadows then follow bank changes without clipping.
@@ -473,7 +546,19 @@ export function hill(scene,hdr,scuffs){
       shade.lamps.x=Math.sign(car.speed)
     }else shade.car.set(0,-100,1,1)
     if(loaded!==course)rebuild()
-    for(const c of chunks)c.group.visible=c.start>s-126 && c.start<s+172
+    for(const c of chunks){
+      c.group.visible=c.start>s-126 && c.start<s+172
+      // Only nearby chunks can resolve in an 80px reflection. Layer
+      // membership changes as the rider crosses a chunk boundary.
+      const close=c.start>s-70 && c.start<s+38
+      if(c.reflected!==close){
+        c.reflected=close
+        for(const child of c.group.children){
+          if(close)child.layers.enable(2)
+          else child.layers.disable(2)
+        }
+      }
+    }
     if(hour!==last){
       last=hour
       const i=palette.findIndex(key=>key[0]>hour)
@@ -496,17 +581,24 @@ export function hill(scene,hdr,scuffs){
       illuminating()
       if(hdr)ambient.intensity*=.83
       fill=ambient.intensity
-      air.density=[.0063,.0049,.0067,.0074][course.index]*(1+lamps*.44)
+      haze=[.0063,.0049,.0067,.0074][course.index]*(1+lamps*.44)
       mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).multiplyScalar(.33)
         .lerp(new T.Color(moonlight[j]).multiplyScalar(.41),lamps))
       right.set(0,1,0).cross(offset).normalize()
       up.copy(offset).cross(right).normalize()
     }
+    city.visible=course.index===3 && lamps>.1
+    city.material.opacity=lamps*.76
     shade.lamps.y=nearby?lamps*(1-T.MathUtils.smoothstep(Math.abs(nearby.gap),13,20)):0
     const d=Math.min(s-span.start,span.end-s)
     structure.visible=d>-198
     const inside=T.MathUtils.smoothstep(d,-3,6)
     const enclosed=span.kind==='tunnel'?inside:0
+    // Clear the air in the tunnel. A little more moisture lingers in
+    // wooded hollows and sheltered gullies than on an exposed ridge.
+    const pocket=.5+.5*Math.cos(.034*s+Math.sin(.012*s))
+    air.density=haze*(.91+.19*pocket)*(1-.65*enclosed)
+    air.scatter=(.81+.38*pocket)*(1-.82*enclosed)
     scene.environmentIntensity=(.32*(1-lamps)+.065)*(1-.8*enclosed)
     const spacing=shade.cover.z
     const nearest=span.start+spacing*Math.round((s-span.start)/spacing)

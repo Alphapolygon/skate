@@ -1,5 +1,8 @@
 import * as T from '../vendor/three.module.min.js'
 
+import {localSky,reflectionStrength} from './reflections.js'
+import {cloth} from './apparel.js'
+
 const {sin,cos,PI}=Math
 const black=new T.MeshStandardMaterial({color:0x10151c,roughness:.52})
 const graphite=new T.MeshStandardMaterial({color:0x303743,roughness:.34,metalness:.25})
@@ -55,14 +58,24 @@ function lacquer(kit){
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
-  return new T.MeshPhysicalMaterial({map,roughness:.34,clearcoat:1,clearcoatRoughness:.17})
+  const enamel=new T.MeshPhysicalMaterial({map,roughness:.34,clearcoat:1,clearcoatRoughness:.17})
+  enamel.onBeforeCompile=shader=>{
+    shader.uniforms.cloth=cloth
+    shader.fragmentShader='uniform vec3 cloth;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec2 q=vec2(abs(vMapUv.x-.5)-.28,vMapUv.y-.69);
+      float streak=abs(fract(q.y*67.+q.x*18.+.16*sin(q.x*52.))-.5);
+      float chip=(1.-smoothstep(.0,.13,streak))*(1.-smoothstep(.04,.126,length(q*vec2(1.,2.))));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.106,.094),cloth.z*chip);
+    `)
+  }
+  return enamel
 }
 
-// A smoked shield reflects a stylised treeline in world space. This avoids
-// rendering six more views of the track each frame for a moving cube map.
+// Keep the painted horizon for the lightweight presets.
 function shield(){
   return new T.ShaderMaterial({
-    uniforms:{sky:{value:new T.Color()},dome:{value:null},sunDir:{value:new T.Vector3()}},
+    uniforms:{localSky,reflectionStrength,sky:{value:new T.Color()},dome:{value:null},sunDir:{value:new T.Vector3()}},
     vertexShader:`
       varying vec3 normalW,eye;
       void main(){
@@ -75,6 +88,8 @@ function shield(){
       varying vec3 normalW,eye;
       uniform vec3 sky,sunDir;
       uniform sampler2D dome;
+      uniform samplerCube localSky;
+      uniform float reflectionStrength;
       void main(){
         vec3 N=normalize(normalW),V=normalize(eye);
         vec3 ray=reflect(-V,N);
@@ -87,6 +102,10 @@ function shield(){
         tint+=vec3(.11,.14,.16)*exp(-abs(ray.y+.27)*12.);
         tint+=.13*exp(-abs(ray.y-.55)*14.);
         vec3 color=vec3(.005,.009,.017)+sky*(tint*(.48+.38*rim)+glint*.93+rim*.17);
+        if(reflectionStrength>0.){
+          vec3 local=textureCube(localSky,ray).rgb;
+          color=color*.48+local*vec3(.29,.344,.39)*(.75+.6*rim);
+        }
         gl_FragColor=vec4(color,1.);
       }`
   })

@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
+import {clearcoat} from './reflections.js'
 import {dimensions,vehiclePose} from './pose.js'
 import {models,position} from './traffic.js'
 
@@ -43,6 +44,7 @@ const curved=pressed(.072)
   curved.computeVertexNormals()
 }
 const paint=new T.MeshPhysicalMaterial({metalness:.28,roughness:.3,clearcoat:1,clearcoatRoughness:.14})
+paint.onBeforeCompile=shader=>clearcoat(shader,.135)
 const chrome=new T.MeshStandardMaterial({roughness:.24,metalness:.77})
 const windows=new T.MeshPhysicalMaterial({metalness:.54,roughness:.09,clearcoat:1,clearcoatRoughness:.07})
 // The laminated glass is darker near the roof and the lower seal.
@@ -60,6 +62,7 @@ windows.onBeforeCompile=shader=>{
         #endif
         smoothstep(.16,.83,paneHeight)*(1.-smoothstep(.86,1.,paneHeight));
       #include <opaque_fragment>`)
+  clearcoat(shader,.36)
 }
 const rubber=new T.MeshStandardMaterial({roughness:.88})
 
@@ -84,9 +87,32 @@ function parts(parent,geometry=cube,material=matte){
   return {add,finish}
 }
 
+// Integrate each spoke over the angle swept during a short shutter.
+function rimMaterial(){
+  const metal=new T.MeshStandardMaterial({color:steel,roughness:.29,metalness:.61})
+  const sweep={value:0}
+  metal.onBeforeCompile=shader=>{
+    shader.uniforms.sweep=sweep
+    shader.vertexShader='varying vec2 hub;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nhub=position.xy;')
+    shader.fragmentShader='uniform float sweep; varying vec2 hub;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        float a=atan(hub.y,hub.x);
+        float coverage=0.;
+        for(int i=-4;i<=4;i++){
+          float d=abs(sin(6.*(a+float(i)*sweep*.125)))*length(hub);
+          coverage+=1.-smoothstep(.15,.26,d);
+        }
+        diffuseColor.rgb*=.047+.953*coverage/9.;
+      `)
+  }
+  return {metal,sweep}
+}
+const ring=new T.RingGeometry(.22,.49,40)
 function build(scene,model){
-  const body=new T.Group()
-  scene.add(body)
+  const frame=new T.Group(),body=new T.Group()
+  frame.add(body)
+  scene.add(frame)
   const panels=parts(body),lamps=parts(body,cube,luminous)
   const enamel=parts(body,mould,paint),glasswork=parts(body,curved,windows),metal=parts(body,cube,chrome)
   const lit=lamps.add
@@ -102,13 +128,19 @@ function build(scene,model){
       box(paint==='body'?color:paint??trim,x*side,y,z*end,w,h,d)
     }
   }
-  const wheels=[]
+  const wheels=[],rim=rimMaterial()
   for(const s of [-1,1])for(const end of [-1,1]){
     const wheel=new T.Group()
     wheel.position.set(track*s,r,axle*end)
-    body.add(wheel)
+    frame.add(wheel)
     wheels.push(wheel)
-    const hub=parts(wheel,tire,chrome),spokes=parts(wheel,cube,chrome)
+    const hub=parts(wheel,tire,chrome)
+    const face=new T.Mesh(ring,rim.metal)
+    face.rotation.y=s*Math.PI/2
+    face.scale.setScalar(r)
+    face.position.x=s*(w*.5+.024)
+    face.receiveShadow=true
+    wheel.add(face)
     const tread=parts(wheel,cube,rubber)
     hub.add(0x17181a,0,0,0,w,r*.98,r*.98)
     for(let i=0;i<32;i++){
@@ -121,10 +153,9 @@ function build(scene,model){
     hub.add(steel,s*(w*.5+.031),0,0,.034,r*.22,r*.22)
     for(let i=0;i<6;i++){
       const a=i*Math.PI/3
-      spokes.add(steel,s*(w*.5+.024),0,0,.018,r*.98,r*.065,a/2)
       hub.add(trim,s*(w*.5+.052),r*.15*Math.cos(a),r*.15*Math.sin(a),.018,.017,.017)
     }
-    hub.finish();spokes.finish()
+    hub.finish()
   }
   if(lift){
     // Portal hubs and a raised chassis leave a continuous open centre.
@@ -272,10 +303,16 @@ function build(scene,model){
     spareTrim.finish();rim.finish()
   }
   panels.finish();lamps.finish();enamel.finish();glasswork.finish();metal.finish()
-  return (car,d,s,start)=>{
-    body.visible=d-s<125 && d-s> -52
-    if(!body.visible)return
-    vehiclePose(body,car,d,axle)
+  return (car,d,s,start,rate)=>{
+    frame.visible=d-s<125 && d-s> -52
+    if(!frame.visible)return
+    vehiclePose(frame,car,d,axle)
+    // Keep wheels registered to the collision pose as the sprung mass
+    // settles over bumps. Travel is limited to about one centimetre.
+    body.position.y=.008*Math.sin(d*.84)+.003*Math.cos(d*2.7)
+    body.rotation.x=.0026*Math.cos(d*.84)
+    body.rotation.z=.003*Math.sin(d*.48)
+    rim.sweep.value=Math.abs(car.speed)*.011*rate/r
     for(const wheel of wheels)wheel.rotation.x=-Math.abs(d-start)/r
     return body
   }
@@ -325,22 +362,30 @@ export function vehicles(scene){
   // Pool a single broad headlight for the closest moving car. Keep the
   // light count stable across dusk, retries and vehicle changes.
   const beam=new T.SpotLight(0xffedc1,0,31,.49,.82,1.48)
+  beam.castShadow=true
+  beam.shadow.mapSize.set(512,512)
+  beam.shadow.camera.near=.22
+  beam.shadow.bias=-.00052
+  beam.shadow.normalBias=.012
+  beam.shadow.autoUpdate=false
+  beam.shadow.needsUpdate=true
   scene.add(beam,beam.target)
   const glow=halos(scene)
   let source
-  function place(run){
+  function place(run,rate){
     let nearest
     source=null
     const s=run.p.s
     for(const car of run.fleet){
       const d=position(car,run),gap=d-s
-      const body=fleetModels[car.id](car,d,s,run.starts[car.order]?.s)
+      const body=fleetModels[car.id](car,d,s,run.starts[car.order]?.s,rate)
       if(body && Math.abs(gap)<Math.abs(source?.gap??56))source={body,car,gap}
       if(Math.abs(gap)<Math.abs(nearest?.gap??20))nearest={car,gap}
     }
     return nearest
   }
-  function lights(cam,light){
+  function lights(cam,light,quality){
+    beam.shadow.intensity=quality>=2?.86:.55
     glow(source,cam,light)
     scene.userData.headlights=light>.015 && Math.abs(source?.gap)<33?source:null
     beam.intensity=0
@@ -348,6 +393,9 @@ export function vehicles(scene){
       const {car,body,gap}=source
       body.localToWorld(beam.position.set(0,car.lift?1.71:1,-car.half-.02))
       body.localToWorld(beam.target.position.set(0,.08,-car.half-8.8))
+      // Only refresh the shadow while the beam can reach the rider.
+      beam.shadow.needsUpdate=Math.abs(gap)<33
+      beam.shadow.intensity*=1-T.MathUtils.smoothstep(Math.abs(gap),26,33)
       beam.intensity=light*117*(1-T.MathUtils.smoothstep(Math.abs(gap),26,56))
     }
   }
