@@ -275,9 +275,13 @@ body.clean-replay{cursor:none}
 #energy div{width:100%;height:100%;transform-origin:left;background:currentColor}
 #energy::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 32%,#0b1c21 32% 34.4%,transparent 34.4% 65.5%,#0b1c21 65.5% 68%,transparent 68%)}
 #link{position:absolute;left:0;top:calc(100% + 6px);height:3px;background:#80faff;width:100%;transform-origin:left;transform:scaleX(0);box-shadow:0 1px 5px #06151a}
-#charge.earned{color:#8fffff;filter:drop-shadow(0 0 6px #72f9ff)}
-#charge.earned #energy{box-shadow:0 0 0 1px #fff,0 0 12px #80faff88}
-#charge.hot{color:#fffde9;filter:drop-shadow(0 0 5px #dbff3f)}
+/* Keep the meter glow in its ordinary paint layer. A drop-shadow filter
+   on the entire moving HUD forces a separate offscreen pass. */
+#charge.earned{color:#8fffff;--glow:#72f9ff}
+#charge.hot{color:#fffde9;--glow:#dbff3f}
+#charge:is(.earned,.hot) #energy{box-shadow:0 0 0 1px #fff,0 0 5px 2px var(--glow)}
+#charge:is(.earned,.hot)::after{content:"";position:absolute;z-index:-1;left:4px;width:10px;height:16px;box-shadow:0 0 5px 2px var(--glow);opacity:.55}
+#charge:is(.earned,.hot) #chain{text-shadow:0 0 5px var(--glow)}
 #charge.carving{color:#69fcff}
 #chain{position:absolute;left:calc(100% + 10px);font-weight:normal}
 #touch [data-key=boost]{margin-left:auto;color:var(--accent)}

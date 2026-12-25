@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
+import {rigidParts} from './rigid.js'
 import {helmet} from './helmet.js'
 import {align,posture,armPose,legPose} from './pose.js'
 
@@ -97,6 +98,7 @@ function slideGlove(parent,side){
     const guard=ball(hand,rubber,x,.026,-.083,.012,.011,.022)
     guard.rotation.x=.34
   }
+  rigidParts(hand,fingers)
   return {hand,fingers}
 }
 
@@ -145,6 +147,7 @@ function leg(parent,side){
   // Heel is the pivot. The sole faces forward while the toes point up.
   ball(shoe,black,0,-.012,.013,.058,.068,.052)
   sneaker(shoe,side)
+  rigidParts(shoe)
   return (p,fall)=>{
     const {bendAt,foot,weight}=legPose(p,side,parent,hip,shoe,fall)
     if(fall){
@@ -182,12 +185,14 @@ export function rider(scene,kit){
       }
     }
   }
+  rigidParts(deck)
   ball(body,jeans,0,.228,-.119,.216,.108,.188)
   const legs=[leg(body,-1),leg(body,1)]
   jacket(torso,coat)
   ball(torso,coat,0,.329,.423,.172,.12,.112)
   ball(torso,black,0,.388,.443,.126,.133,.107)
   const head=helmet(torso,kit)
+  rigidParts(head)
   head.scale.setScalar(.76)
   const arms=[arm(body,-1,coat),arm(body,1,coat)]
   const contacts=[]

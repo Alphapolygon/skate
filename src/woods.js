@@ -96,14 +96,49 @@ function brambles(winter){
   return map
 }
 
-function crossing(n){
+// Trim transparent corners before rasterisation. Take the union of both
+// adjacent bands at each join so no branch can fall outside the strip.
+// Keep a generous border for bilinear and mip filtering.
+function outline(canvas){
+  const {width:w,height:h}=canvas
+  const pixels=canvas.getContext('2d').getImageData(0,0,w,h).data
+  const rows=8,limits=Array(rows+1).fill(.025)
+  for(let y=0;y<h;y++){
+    const band=Math.floor((h-1-y)*rows/h)
+    let width=0
+    for(let x=0;x<w;x++){
+      if(pixels[(y*w+x)*4+3])width=Math.max(width,Math.abs((x+.5)/w-.5))
+    }
+    const edge=Math.min(.5,width+.04)
+    limits[band]=Math.max(limits[band],edge)
+    limits[band+1]=Math.max(limits[band+1],edge)
+  }
+  // The depth pass needs only coverage. Keep the same source alpha,
+  // anisotropy and mip chain while sampling a quarter of the bytes.
+  const alpha=new Uint8Array(w*h)
+  for(let i=0;i<alpha.length;i++)alpha[i]=pixels[i*4+3]
+  const mask=new T.DataTexture(alpha,w,h,T.RedFormat)
+  mask.flipY=mask.generateMipmaps=true
+  mask.anisotropy=4
+  mask.magFilter=T.LinearFilter
+  mask.minFilter=T.LinearMipmapLinearFilter
+  mask.needsUpdate=true
+  return {limits,mask}
+}
+
+function crossing(n,limits=[.5,.5]){
   const pos=[],uv=[],indices=[],normals=[]
   for(let i=0;i<n;i++){
-    const a=i*Math.PI/n,x=Math.sin(a)*.5,z=Math.cos(a)*.5,k=4*i
-    pos.push(-x,-.5,-z,x,-.5,z,x,.5,z,-x,.5,-z)
-    uv.push(0,0,1,0,1,1,0,1)
-    for(const dir of [-1,1,1,-1])normals.push(x*dir,.82,z*dir)
-    indices.push(k,k+1,k+2,k,k+2,k+3)
+    const a=i*Math.PI/n,x=Math.sin(a),z=Math.cos(a)
+    for(let j=0;j<limits.length;j++){
+      const v=j/(limits.length-1),k=pos.length/3
+      for(const u of [-limits[j],limits[j]]){
+        pos.push(x*u,v-.5,z*u)
+        uv.push(u+.5,v)
+        normals.push(x*u,.82,z*u)
+      }
+      if(j)indices.push(k-2,k-1,k+1,k-2,k+1,k)
+    }
   }
   const shape=new T.BufferGeometry()
   shape.setAttribute('position',new T.Float32BufferAttribute(pos,3))
@@ -121,8 +156,9 @@ function sway(shader,strength){
     #include <begin_vertex>
     vec2 root=instanceMatrix[3].xz;
     float phase=dot(root,vec2(.28,.17))-windTime*1.65;
-    float wind=sin(phase)+.42*sin(phase*2.7+uv.y+windTime*.8);
-    vec3 gust=vec3(.88,0.,.48)*wind*flex*uv.y*uv.y;
+    // Interpolate the original tip offset linearly to the anchored roots.
+    float wind=sin(phase)+.42*sin(phase*2.7+1.+windTime*.8);
+    vec3 gust=vec3(.88,0.,.48)*wind*flex*uv.y;
     transformed.x+=dot(normalize(instanceMatrix[0].xyz),gust);
     transformed.z+=dot(normalize(instanceMatrix[2].xyz),gust);
   `)
@@ -138,8 +174,15 @@ export function foliage(shape,winter){
     // normal, so they don't flash dark as the rider goes past.
     const flex=shape===grass?.104:shape===brush?.061:winter?.023:.035
     if(shape===spruce){
+      const {limits,mask}=outline(map.image)
+      leaves.crown=crossing(3,limits)
       leaves.windShadow=new T.MeshDepthMaterial({map,alphaTest:.39,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
-      leaves.windShadow.onBeforeCompile=shader=>sway(shader,flex)
+      leaves.windShadow.onBeforeCompile=shader=>{
+        sway(shader,flex)
+        shader.uniforms.coverage={value:mask}
+        shader.fragmentShader='uniform sampler2D coverage;\n'+shader.fragmentShader
+          .replace('#include <map_fragment>', 'diffuseColor.a=texture2D(coverage,vMapUv).r;')
+      }
     }
     leaves.onBeforeCompile=shader=>{
       sway(shader,flex)

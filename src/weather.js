@@ -88,7 +88,9 @@ export function atmosphere(scene,sky,offset,hdr){
         gl_FragColor=vec4(color+halo*daylight,1.);
       }`
   }))
-  dome.renderOrder=-5
+  // Let opaque scenery fill depth first. Only gaps in the canopy and
+  // ridgeline need the panorama, solar disc and atmospheric calculations.
+  dome.renderOrder=10
   sky.add(dome)
   return ()=>{
     uniforms.daylight.value=scene.userData.air.daylight

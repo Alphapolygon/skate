@@ -20,6 +20,9 @@ export function view(canvas){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.065,300)
+  // Update visible roots once, before both the environment probe and film.
+  // Three otherwise walks even hidden riders and the full course per face.
+  scene.matrixWorldAutoUpdate=false
   const capture=lens(renderer)
   const scuffs=slides(scene)
   const update=hill(scene,renderer.extensions.has('EXT_color_buffer_float'),scuffs)
@@ -187,6 +190,9 @@ export function view(canvas){
         focus.pan.set(direction.x,direction.y).multiplyScalar(
           Math.min(rate,1)*p.v*cam.projectionMatrix.elements[5]/(2*focus.depth*210))
       }
+    }
+    for(const root of scene.children){
+      if(root.visible && root.matrixWorldAutoUpdate)root.updateMatrixWorld()
     }
     if(!prepare)probe(s,time,quality,!helmet || !!nearby)
     capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare,quality,helmet,fall||menu||trackside?null:mode+opts.camera)

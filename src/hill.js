@@ -103,7 +103,7 @@ function batch(parent){
     for(const [shape,list] of groups){
       const material=shape===reflector?tape:shape===fixture?bulb:shape===crag.geometry?crag.material:
         shape===plank?timber:shape===grass||shape===spruce||shape===brush?foliage(shape,course.index===2):mat
-      const mesh=new T.InstancedMesh(shape,material,list.length)
+      const mesh=new T.InstancedMesh(material.crown??shape,material,list.length)
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
       mesh.castShadow=shape!==fixture && shape!==grass && shape!==brush
       if(material.windShadow)mesh.customDepthMaterial=material.windShadow
@@ -152,28 +152,30 @@ function asphalt(){
   map.colorSpace=T.SRGBColorSpace
   return map
 }
-function ribbon(parent,start,end,left,right,material,height=0,terrain=false){
+function ribbon(parent,start,end,material,strips){
   const pos=[],uv=[],colors=[],indices=[],corners=[]
-  for(let i=start;i<=end;i++){
-    for(const x of [left,right]){
-      const [a,b,c]=point(i,x,height)
-      const n=pos.length/3
-      if(terrain) {
-        const rise=bank(i,x)
-        pos.push(a,b+rise,c)
-        const col=new T.Color(pick(terrain))
-        colors.push(col.r,col.g,col.b)
-      } else pos.push(a,b,c)
-      uv.push(x/6+.5,i/6)
-      if(material.normalMap)corners.push(T.MathUtils.clamp(bend(i+6).curve*32,-1,1))
-      if(i>start && x===right) indices.push(n-3,n-2,n,n-3,n,n-1)
+  for(const [left,right,terrain] of strips){
+    for(let i=start;i<=end;i++){
+      for(const x of [left,right]){
+        const [a,b,c]=point(i,x)
+        const n=pos.length/3
+        if(terrain) {
+          const rise=bank(i,x)
+          pos.push(a,b+rise,c)
+          const col=new T.Color(pick(terrain))
+          colors.push(col.r,col.g,col.b)
+        } else pos.push(a,b,c)
+        uv.push(x/6+.5,i/6)
+        if(material.normalMap)corners.push(T.MathUtils.clamp(bend(i+6).curve*32,-1,1))
+        if(i>start && x===right) indices.push(n-3,n-2,n,n-3,n,n-1)
+      }
     }
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   if(corners.length)geo.setAttribute('corner',new T.Float32BufferAttribute(corners,1))
-  if(terrain) geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  if(colors.length)geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.setIndex(indices)
   geo.computeVertexNormals()
   const mesh=new T.Mesh(geo,material)
@@ -244,13 +246,13 @@ function terrain(scene,shadow){
     chunks.push({start,group})
     scene.add(group)
     const {put:insert,finish}=batch(group)
-    ribbon(group,start,end,-3,3,road)
+    ribbon(group,start,end,road,[[-3,3]])
     for(const side of [-1,1]){
-      const strip=(a,b,m,y,t)=>ribbon(group,start,end,side<0?-b:a,side<0?-a:b,m,y,t)
-      strip(3,3.32,ground,0,['#ac9263','#ad915d','#967c50'])
-      strip(3.32,4.7,ground,0,greens)
-      strip(4.7,9,ground,0,greens)
-      strip(9,24,ground,0,greens)
+      // Batch each bank without welding the sharp material seams. Keep
+      // the two sides separate for independent frustum culling.
+      const strip=(a,b,t=greens)=>side<0?[-b,-a,t]:[a,b,t]
+      ribbon(group,start,end,ground,[strip(3,3.32,['#ac9263','#ad915d','#967c50']),
+        strip(3.32,4.7),strip(4.7,9),strip(9,24)])
       for(let s=start;s<end;s++){
         const built=s>=span.start-2 && s<=span.end+2
         // Keep the random sequence identical in untouched sections.
@@ -437,6 +439,10 @@ export function hill(scene,hdr,scuffs){
     lamp.color.copy(shade.tint)
     land.traverse(obj=>obj.layers.enable(2))
     scene.add(land)
+    // The survey, props and foliage roots are fixed for the whole run.
+    // Wind and moving light are driven by shader uniforms.
+    land.updateMatrixWorld(true)
+    land.matrixWorldAutoUpdate=false
     loaded=course
     day[1]=seasons[course.index].fog
     last=undefined
@@ -470,7 +476,9 @@ export function hill(scene,hdr,scuffs){
     const geo=new T.BufferGeometry()
     geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
     geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-    sky.add(new T.Mesh(geo,material))
+    const ridgeMesh=new T.Mesh(geo,material)
+    ridgeMesh.renderOrder=9-k
+    sky.add(ridgeMesh)
   }
   // A band of distant windows follows the valley skyline after dark.
   const windows=[],tints=[]
