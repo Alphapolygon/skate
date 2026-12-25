@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import worker,{RunVerifier} from '../worker/index.js'
-import {version,raceRide,encode,advance,pack,verify} from '../src/run.js'
+import {version,currentRace,raceRide,encode,advance,pack,verify} from '../src/run.js'
 import {selectTrack,bend,clamp} from '../src/ride.js'
 import {compatible,rebuild,crossing,lightChanges} from '../src/personal.js'
 import {position} from '../src/traffic.js'
@@ -198,7 +198,8 @@ test('leaderboard names accept 1–10 letters and preserve three-letter scores',
 test('verified rides match finish times and close passes on all eight leaderboards',async t=>{
   const {db,api,prepare}=service(t)
   for(const track of [0,1,2,3])for(const rush of [false,true]){
-    const config={track,rush,seed:491+track}
+    selectTrack(track)
+    const config=currentRace(rush)
     const {r,body}=pilot(config)
     const posted=await api({body:await prepare(body,'a',150000,config)})
     assert.equal(posted.status,200)

@@ -8,7 +8,7 @@ export * from './road.js'
 export const dt=1/120
 export const crashSeconds=2.35
 
-export function ride(random=Math.random,rush=false) {
+export function ride(random,rush=false) {
   const p={s:0,x:0,v:8,lean:0,tuck:0,drag:0,wave:0}
   if(rush)p.boost=0
   return {p,slip:0,rush:rush?meter():null,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false,crash:null,falls:0,peak:0,

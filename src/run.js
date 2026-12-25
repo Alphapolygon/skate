@@ -1,5 +1,6 @@
 import {ride,step,selectTrack,course,dt} from './ride.js'
 import {tracks} from './tracks.js'
+import {trafficRandom} from './traffic.js'
 
 // A run is defined by the track, rules, traffic seed and actual inputs.
 // The score service never needs to trust a reported finish time.
@@ -14,8 +15,12 @@ export function validRace(race){
     Number.isInteger(race.track) && !!tracks[race.track] &&
     typeof race.rush==='boolean' && Number.isInteger(race.seed) && race.seed===(race.seed>>>0)
 }
+export function currentRace(rush){
+  return {track:course.index,rush,seed:course.trafficSeed}
+}
+// Recorded ghosts and previously issued score tickets keep their original traffic.
 export function raceRide({seed,rush}){
-  return ride(()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296),rush)
+  return ride(trafficRandom(seed),rush)
 }
 
 // Signed 12-bit steering, four controls and rain. Quantize on the device before

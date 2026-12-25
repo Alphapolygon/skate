@@ -1,4 +1,5 @@
 import {clearance} from './contact.js'
+import {course} from './road.js'
 
 // Mesh identities stay stable so retries can reuse the same GPU resources.
 const paints=[0xcc3f26,0xf2bc43,0xf0f0d7,0x3381b3,0xd35223,0xf2ebce,0x29849e,
@@ -17,9 +18,13 @@ function shuffle(list,random){
   return list
 }
 
-// Spread four trucks along the course. Vary order, offsets, direction and pace
-// while reserving enough road for the next lane change.
-export function traffic(random=Math.random,length=1720){
+// Restart the same sequence for each attempt, independent of scenery and mode.
+export function trafficRandom(seed){
+  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+}
+
+// Preserve the generator and its draw order for saved replays.
+export function traffic(random=trafficRandom(course.trafficSeed),length=course.length){
   const small=shuffle(models.filter(m=>!m.lift),random)
   const large=shuffle(models.filter(m=>m.lift),random)
   const slots=[1,5,10,14].map(i=>i+Math.floor(random()*3))

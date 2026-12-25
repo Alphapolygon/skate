@@ -19,11 +19,12 @@ function route(bends,end){
   return points
 }
 
+// Traffic is part of the course. Keep its layout independent of scenery edits.
 export const tracks=[
-  {name:'The Mill Road',key:'mill-road.v5.times',length:1720,seed:2345,turns:mill,
+  {name:'The Mill Road',key:'mill-road.v5.times',length:1720,seed:2345,trafficSeed:2396,turns:mill,
     gates:[[403,'Fern Gate'],[925,'The Elbow'],[1515,'Last Post']],
     grade:s=>.235+.094*Math.sin(.014*s+.2)+.052*Math.sin(.043*s-1.6)+.026*Math.cos(.091*s)},
-  {name:'Copper Ridge',key:'copper-ridge.v1.times',length:1650,seed:6274,
+  {name:'Copper Ridge',key:'copper-ridge.v1.times',length:1650,seed:6274,trafficSeed:6429,
     gates:[[388,'Old Quarry'],[791,'Red Bluff'],[1268,'The Cut']],
     grade:s=>.247+.086*Math.sin(.019*s+1)+.055*Math.cos(.054*s)+.028*Math.sin(.087*s),
     turns:route([
@@ -33,7 +34,7 @@ export const tracks=[
       [1137,1197,52],[1210,1283,-72],[1296,1370,66],[1381,1443,-24],
       [1449,1496,21],[1504,1564,-49],[1571,1626,4]
     ],1650)},
-  {name:'Frostline Pass',key:'frostline.v1.times',length:1740,seed:1830,
+  {name:'Frostline Pass',key:'frostline.v1.times',length:1740,seed:1830,trafficSeed:1931,
     gates:[[441,'North Face'],[868,'Icefall'],[1360,'Tree Line']],
     grade:s=>.255+.101*Math.sin(.011*s+.68)+.047*Math.sin(.056*s)+.021*Math.cos(.17*s),
     turns:route([
@@ -43,7 +44,7 @@ export const tracks=[
       [1196,1252,-31],[1260,1319,42],[1330,1401,-72],[1411,1487,77],
       [1496,1563,-43],[1574,1636,51],[1644,1708,-12]
     ],1740)},
-  {name:'Black Hollow',key:'black-hollow.v1.times',length:1760,seed:8753,
+  {name:'Black Hollow',key:'black-hollow.v1.times',length:1760,seed:8753,trafficSeed:8913,
     gates:[[377,'The Fork'],[895,'Raven Rock'],[1408,'Deadfall']],
     grade:s=>.263+.088*Math.sin(.024*s+1.4)+.053*Math.cos(.062*s)+.029*Math.sin(.14*s),
     turns:route([

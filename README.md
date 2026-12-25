@@ -44,7 +44,7 @@ The Mill Road crosses a timber bridge. Copper Ridge crosses a steel arch. Frostl
 
 ## Personal ghost
 
-Each course and mode stores the fastest recorded finish of up to five minutes on this device. Choose **Ghost** to watch the original rider and traffic or race their cyan outline in fresh traffic. Negative gaps mean you are ahead. The ghost fades near you and has no collision shape. Older times without recordings stay on the leaderboard.
+Each course and mode stores the fastest recorded finish of up to five minutes on this device. Choose **Ghost** to watch the original rider and traffic or race their cyan outline against the current course traffic. Negative gaps mean you are ahead. The ghost fades near you and has no collision shape. Older times without recordings stay on the leaderboard.
 
 ## Leaderboards
 
@@ -69,7 +69,7 @@ In rain, listen for a stereo patter above the hiss of the wheels. Braking and de
 
 During hard turns and braking, planted shoes and slide gloves leave faint streaks on the asphalt. Keeping a glove pressed down at speed for about a third of a second can strike sparks from its steel palm puck. The steel pucks rasp against the road and the soles make a lower scuff. Speed, braking and lean change the sound on each side. Replays reconstruct the marks and sparks when you scrub backward. Scraping audio follows playback speed and fades out while you scrub. Reduced motion keeps the marks and disables sparks.
 
-Each run shuffles the order, positions, speeds and directions of 18 moving vehicles. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
+Each track has a fixed pattern of 18 moving vehicles. The order, lanes, starting positions, speeds and directions repeat in Time Trial and Rush. Your pace affects where you meet each vehicle. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
 
 Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. Traffic keeps moving during the tumble. You recover after 2.35 seconds on the open side of any nearby vehicle. The clock keeps running throughout.
 

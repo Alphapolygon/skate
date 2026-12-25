@@ -4,7 +4,7 @@ import {chart} from './map.js'
 import {tracks,unlockedThrough} from './tracks.js'
 import {rankings} from './scores.js'
 import {compatible,rebuild,crossing,lightChanges} from './personal.js'
-import {raceRide,encode,advance,limit,pack,version} from './run.js'
+import {currentRace,raceRide,encode,advance,limit,pack,version} from './run.js'
 import {course,selectTrack,ride,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
 import {touchControls,pulse} from './input.js'
 import {transport} from './transport.js'
@@ -120,7 +120,7 @@ function ghostMenu(){
   if(mode!=='menu'||!run)return
   dialog('Personal <em>ghost</em>',
     '<div class="result">'+format(run.time)+'</div><p>'+course.name+' · '+discipline()+' · '+run.rider+'</p>'+
-    '<p>Your fastest recorded run on this device. The cyan rider follows your old line. Traffic changes on every new attempt.</p>',
+    '<p>Your fastest recorded run on this device. The cyan rider follows your old line. Both modes use the same traffic pattern for this track.</p>',
     [['Race ghost',raceGhost,'primary'],['Watch best replay',watchBest],
      [opts.ghost?'Switch ghost off':'Switch ghost on',()=>{toggleGhost();home()}]],home)
 }
@@ -288,7 +288,7 @@ function go(){
 function start(){
   watching=false
   rival=opts.ghost?loadGhost():null
-  race={track:course.index,rush,seed:crypto.getRandomValues(new Uint32Array(1))[0]}
+  race=currentRace(rush)
   r=raceRide(race)
   ranks.begin(race)
   words=[]

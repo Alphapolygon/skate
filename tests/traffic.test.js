@@ -1,6 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {ride,step} from '../src/ride.js'
+import {ride,step,selectTrack} from '../src/ride.js'
+import {currentRace,raceRide} from '../src/run.js'
+import {tracks} from '../src/tracks.js'
 import {contact,moveTraffic,position,traffic} from '../src/traffic.js'
 import {record,sample} from '../src/replay.js'
 
@@ -18,10 +20,36 @@ function encounter(lift=false,speed=6){
   return {r,car}
 }
 
-test('retries shuffle all 18 moving vehicles with four distinct trucks',()=>{
+test('each course repeats its traffic across retries, mode changes and track switches',()=>{
+  const layouts=[]
+  for(const track of tracks){
+    selectTrack(track.index)
+    const first=raceRide(currentRace(false))
+    assert.equal(first.fleet.length,18)
+    assert.equal(first.fleet.filter(car=>car.lift).length,4)
+    assert.deepEqual(ride().fleet,first.fleet)
+    assert.deepEqual(raceRide(currentRace(true)).fleet,first.fleet)
+    const retry=raceRide(currentRace(false))
+    assert.deepEqual(retry.fleet,first.fleet)
+    assert.notEqual(retry.fleet[0],first.fleet[0])
+    for(let i=0;i<720;i++){
+      step(first,{tuck:1})
+      step(retry,{tuck:1})
+    }
+    assert.ok(first.starts.length)
+    assert.deepEqual(retry.starts,first.starts)
+    layouts.push(first.fleet)
+  }
+  assert.equal(new Set(layouts.map(cars=>cars.map(c=>c.id).join(','))).size,tracks.length)
+  selectTrack(0)
+  assert.deepEqual(ride().fleet,layouts[0])
+})
+
+test('saved seeds reproduce the original moving vehicles with four distinct trucks',()=>{
   const layouts=new Set()
   for(let seed=1;seed<=100;seed++){
     const cars=traffic(random(seed))
+    assert.deepEqual(raceRide({seed,rush:false}).fleet,cars)
     layouts.add(cars.map(c=>c.id).join(','))
     assert.equal(new Set(cars.map(c=>c.id)).size,18)
     assert.equal(cars.filter(c=>c.lift).length,4)
