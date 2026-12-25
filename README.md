@@ -46,7 +46,7 @@ On GitHub Pages, choose **Post run** after finishing to submit three initials an
 
 ## Tracks
 
-Open **Tracks** on the title screen. Finishing a course for the first time unlocks the next one, even if you crash. Your time is saved before the replay starts. The results screen lets you start a newly unlocked course immediately. Existing Mill Road times count for the first unlock.
+Open **Tracks** on the title screen. Each preview traces the course from left to right with the three split gates marked. Lateral distances are exaggerated to make the bends readable. Finishing a course for the first time unlocks the next one, even if you crash. Your time is saved before the replay starts. The results screen lets you start a newly unlocked course immediately. Existing Mill Road times count for the first unlock.
 
 | Track | Distance | Drop | Bends | Main challenge |
 |---|---:|---:|---:|---|

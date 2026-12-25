@@ -1,3 +1,4 @@
+import {chart} from './map.js'
 import {tracks,unlockedThrough} from './tracks.js'
 import {rankings} from './scores.js'
 import {compatible,rebuild,crossing} from './personal.js'
@@ -208,11 +209,12 @@ function chooseTrack(i){
 function trackList(){
   if(mode!=='menu' && mode!=='finish')return
   const rows=tracks.map((t,i)=>{
+    const {svg,drop}=chart(t)
     const locked=i>unlocked(),active=t===course
     const status=locked?'Finish '+tracks[i-1].name:boards[i].length?'Best '+format(boards[i][0].time):'No time yet'
     const lock='<svg width="19" height="22" viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="10" width="16" height="12" rx="2"/><path d="M5 10V7a5 5 0 0 1 10 0v3M10 15v4"/></svg>'
     return '<button class="track" data-track="'+i+'" aria-pressed="'+active+'" '+(locked?'disabled':'')+'>'+
-      '<span>0'+(i+1)+'</span><div><strong>'+t.name+'</strong><small>'+(t.length/1000).toFixed(2)+' km · '+t.bends+' bends</small></div>'+
+      '<span>0'+(i+1)+'</span><div><strong>'+t.name+'</strong><small>'+(t.length/1000).toFixed(2)+' km · '+t.bends+' bends</small><small class="drop">'+drop+' m drop</small></div>'+svg+
       '<div class="state">'+(locked?lock:active?'Selected':'›')+'<small>'+status+'</small></div></button>'
   })
   dialog('Choose <em>track</em>',rows.join(''),[],back)

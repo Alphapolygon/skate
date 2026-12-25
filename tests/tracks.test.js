@@ -1,7 +1,21 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {chart} from '../src/map.js'
 import {tracks,unlockedThrough} from '../src/tracks.js'
 import {course,selectTrack,point,bend,ride,step,elevation,length,gates,grade} from '../src/ride.js'
+
+test('course previews use the actual route without switching courses',()=>{
+  const selected=course
+  const drops=[407,408,447,461]
+  for(const t of tracks){
+    const map=chart(t)
+    assert.equal(map.drop,drops[t.index])
+    assert.equal(map.svg.match(/<rect /g).length,3)
+    assert.equal(map.svg.match(/<circle /g).length,2)
+    assert.doesNotMatch(map.svg,/NaN|Infinity/)
+    assert.equal(course,selected)
+  }
+})
 
 test('fresh saves, legacy finishes and consecutive unlocks',()=>{
   const boards=tracks.map(()=>[])

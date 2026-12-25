@@ -3,7 +3,8 @@ import {tracks} from './tracks.js'
 export let course,length,gates,turns
 export const clamp = (x,l,h) => Math.max(l,Math.min(h,x))
 export const mix = (a,b,f) => a+(b-a)*f
-export function bend(s) {
+export const bend=s=>heading(s,turns)
+function heading(s,turns) {
   let i=1
   while(i<turns.length-1 && s>turns[i][0]) i++
   const [a,u]=turns[i-1], [b,v]=turns[i]
@@ -13,7 +14,17 @@ export function bend(s) {
 }
 // s measures distance along the surface, including the vertical drop.
 export const grade=s=>course.grade(s)
-const route=[]
+let route
+// The picker and the playable track share the same metre-by-metre survey.
+// Looking at a locked course never changes the active simulation.
+export function survey(track){
+  const road=[{x:0,y:0,z:0}]
+  for(let i=0;i<track.length+104;i++){
+    const {angle}=heading(i+.5,track.turns),drop=track.grade(i+.5),run=Math.sqrt(1-drop*drop)
+    road.push({x:road[i].x+Math.sin(angle)*run,y:road[i].y-drop,z:road[i].z-Math.cos(angle)*run})
+  }
+  return road
+}
 // A course is changed only from the title or results screen.
 export function selectTrack(index){
   if(!tracks[index])throw new RangeError('Unknown track')
@@ -21,12 +32,7 @@ export function selectTrack(index){
   length=course.length
   gates=course.gates
   turns=course.turns
-  route.length=0
-  route.push({x:0,y:0,z:0})
-  for(let i=0;i<length+104;i++){
-    const {angle}=bend(i+.5),drop=grade(i+.5),run=Math.sqrt(1-drop*drop)
-    route.push({x:route[i].x+Math.sin(angle)*run,y:route[i].y-drop,z:route[i].z-Math.cos(angle)*run})
-  }
+  route=survey(course)
 }
 selectTrack(0)
 export function elevation(s){
