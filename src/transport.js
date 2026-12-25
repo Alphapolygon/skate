@@ -8,12 +8,32 @@ export function transport({cameras,format,text,position,seek}){
   const slider=$('seek'),play=$('play')
   const angles=['Trackside',...cameras],rates=[1,.5,.25,2]
   let angle,rate,marks,end,paused,dragging
+  let hideAt=Infinity
+  const screen=document.body.classList
+  function reveal(){
+    screen.remove('clean-replay')
+    hideAt=performance.now()+3200
+  }
+  function toggle(){
+    if(screen.contains('clean-replay'))reveal()
+    else{
+      screen.add('clean-replay')
+      hideAt=Infinity
+    }
+  }
+  $('world').addEventListener('click',()=>{if(!$('replay').hidden)toggle()})
+  window.addEventListener('pointermove',e=>{
+    if(!$('replay').hidden && e.pointerType==='mouse' && !(hideAt===Infinity && screen.contains('clean-replay')))reveal()
+  })
+  window.addEventListener('focusin',()=>{if(!$('replay').hidden)reveal()})
   function pause(value){
     paused=value
     play.classList.toggle('paused',paused)
     play.setAttribute('aria-label',paused?'Resume replay':'Pause replay')
   }
   function change(action){
+    if(!action)return
+    reveal()
     switch(action){
       case 'play':
         if(paused && position()>=end)seek(0)
@@ -44,7 +64,9 @@ export function transport({cameras,format,text,position,seek}){
   slider.oninput=()=>seek(slider.valueAsNumber)
   return {
     change,
+    close(){screen.remove('clean-replay');hideAt=Infinity},
     start(frames,duration){
+      reveal()
       end=duration
       slider.max=end
       slider.value=0
@@ -63,6 +85,9 @@ export function transport({cameras,format,text,position,seek}){
       }))
     },
     update(t,speed){
+      if(!paused && !dragging && !screen.contains('clean-replay') && performance.now()>hideAt && !document.activeElement?.matches(':focus-visible')){
+        screen.add('clean-replay')
+      }
       if(!dragging)slider.value=t
       slider.setAttribute('aria-valuetext',format(t))
       $('played').style.width=100*t/end+'%'
@@ -73,6 +98,11 @@ export function transport({cameras,format,text,position,seek}){
     get camera(){return angles[angle]},
     get speed(){return paused||dragging?0:rates[rate]},
     key(e){
+      if(e.code==='KeyH'){
+        if(!e.repeat)toggle()
+        return
+      }
+      reveal()
       const id=({Space:'play',KeyV:'rate',KeyC:'lens',KeyJ:'highlight',ArrowLeft:'back',ArrowRight:'forward'})[e.code]
       if(!id)return
       e.preventDefault()

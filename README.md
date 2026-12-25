@@ -30,6 +30,8 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 
 During a replay, scrub the timeline to review a turn. Cyan diamonds mark near misses and truck slides. Orange diamonds mark crashes. **Highlight** jumps to the approach. Replay cameras start at trackside and cycle through the helmet and two chase views without changing your riding camera.
 
+Trackside keeps the rider in focus as the background softens. Roadside cameras pan with the board and hold a single angle through overtakes. The controls fade away during playback. Move the mouse to bring them back, or press **H** or tap the picture to toggle them manually, even while paused.
+
 ## Rush
 
 Choose **Rush** to bank speed for the next straight. Tap boost to spend one of three cells and reach up to 149 km/h. A clean close pass earns a cell, a slide under a truck earns one and a half, and chaining passes within five seconds adds a bonus. Dragging into a tight corner at speed also builds charge. Braking cuts a burst and crashing empties the meter. Both modes unlock tracks and keep separate times.
@@ -91,6 +93,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/optics.js` estimates contact shading from the depth buffer, samples sunlight through the tree shadows and checks how much of the sun is visible to the lens. One moving spotlight follows the nearest car at night.
 - `src/apparel.js` generates cloth textures, creased sleeves, denim and shoes. `src/helmet.js` models the shell and smoked visor.
 - `src/hill.js`, `src/landmarks.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
+- `src/aperture.js` renders depth of field and panning blur for Trackside replays.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
 - `src/motion.js` draws dust and debris. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.

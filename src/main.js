@@ -6,7 +6,7 @@ import {raceRide,encode,advance,limit,pack,version} from './run.js'
 import {course,selectTrack,ride,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
 import {touchControls,pulse} from './input.js'
 import {transport} from './transport.js'
-import {record,sample,mounts} from './replay.js'
+import {record,sample,mounts,passShots} from './replay.js'
 import {view} from './view.js'
 import {RoadSound} from './audio.js'
 
@@ -56,7 +56,7 @@ const unlocked=()=>unlockedThrough(trials.map((list,i)=>list.length?list:rushes[
 const preferred=read('track')
 if(Number.isInteger(preferred) && preferred>=0 && preferred<=unlocked())selectTrack(preferred)
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
-let frames=[],playhead=0,playingCrash,playingMiss,verges
+let frames=[],playhead=0,playingCrash,playingMiss,verges,inserts
 let seeking=false
 const controls=transport({cameras,format,text,position:()=>playhead,seek:t=>{playhead=t;seeking=true}})
 let closeAction=null,bind=null
@@ -176,6 +176,7 @@ function resetInput(){
   latched.tuck=latched.drag=false
 }
 function transition(next){
+  if(mode==='replay' && next!==mode)controls.close()
   dialogController?.abort()
   mode=next
   const menu=mode==='menu',running=mode==='ride'
@@ -278,6 +279,7 @@ function help(){
   dialog('How to play',
     '<p>Finish each track to unlock the next. Both riders handle the same. Each track has three split gates and its own local top ten.</p>'+
     '<p>Choose Ghost after your first recorded finish to challenge that time. A negative gap means you’re ahead. Toggle the ghost during a run with '+key('ghost')+' or LB.</p>'+
+    '<p>Tap the replay picture or press H to hide or restore the controls. Space pauses, V changes playback speed and J jumps to a highlight.</p>'+
     '<p>On touchscreens, slide between the arrows for a lighter turn. A controller can also steer with the D-pad.</p>'+
     '<p>Post a run from the results to join World and Country rankings. Device times stay local. Each track and mode has separate boards.</p>'+
     '<p>Dodge SUVs. For a lifted truck, line up between the wheels and hold tuck until clear, or go wide. Brake before tight turns. A crash costs time.</p>'+
@@ -349,6 +351,7 @@ function replay(){
   playhead=0
   playingCrash=playingMiss=null
   verges=mounts(frames)
+  inserts=passShots(frames)
   seeking=false
   controls.start(frames,r.time)
   transition('replay')
@@ -372,7 +375,8 @@ function playback(elapsed){
   controls.update(playhead,pose.crash?.v??pose.p.v)
   const camera=controls.camera
   const options={...opts,camera,rider:watching?personal().rider:opts.rider}
-  draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges})
+  const pass=inserts.find(c=>c.start<=playhead && playhead<c.end)
+  draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges,pass,rate})
   if(playhead>=r.time && rate>0)results()
 }
 function results(){

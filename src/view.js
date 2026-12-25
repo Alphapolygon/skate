@@ -22,6 +22,8 @@ export function view(canvas){
   const pip=rider(scene,false),kit=rider(scene,true)
   const shadow=ghost(scene)
   const mount=new T.Vector3()
+  const focus={depth:0,band:0,pan:new T.Vector2()}
+  const helmetPosition=new T.Vector3(),center=new T.Vector3(),direction=new T.Vector3()
   let impact,simulateFall
   const effects=new T.Group()
   const animate=motion(cam,effects)
@@ -38,7 +40,7 @@ export function view(canvas){
   }
   window.addEventListener('resize',resize)
   resize()
-  return function draw({mode,r,time,opts,hour,verges,rival}){
+  return function draw({mode,r,time,opts,hour,verges,pass,rival,rate=1}){
     const menu=mode==='menu'
     const p=r.p,s=p.s
     const nearby=traffic.place(r)
@@ -56,7 +58,7 @@ export function view(canvas){
     shadow(fall?null:rival,p,nearby)
     lamp.position.fromArray(point(s+.22,p.x,1.32))
     lamp.target.position.fromArray(point(s+9,p.x*.8+p.lean*.42,.26))
-    let from,to,roll=0
+    let from,to,roll=0,fixed=false
     const vertical=cam.aspect<.82
     if(menu){
       const pan=opts.calm?0:Math.sin(time*.4)
@@ -76,7 +78,8 @@ export function view(canvas){
       lamp.position.fromArray(point(focus-3,0,3))
       lamp.target.position.fromArray(point(focus+1,hip.x,.38))
     }else if(trackside){
-      const cut=shot(p,vertical,opts.calm,verges)
+      const cut=shot(p,cam.aspect,opts.calm,verges,pass)
+      fixed=cut.fixed
       cam.fov=cut.fov
       from=cut.from
       to=cut.to
@@ -108,34 +111,29 @@ export function view(canvas){
       to=point(s+ahead,p.x*.61,(high?.1:.34))
       roll=still?0:p.lean*.044+bend(s).curve*.78
     }
-    if(!helmet && !fall && !menu && nearby){
+    if(!helmet && !fall && !menu && nearby && (!trackside || opts.calm)){
       // A low lens fits through the wheel gap. Blend the chase camera down
       // on approach and leave it low until the rear axle clears the lens.
       const {car,gap}=nearby
       if(car.lift && Math.abs(p.x-car.x)<1.76){
-        const blend=trackside?1:
+        const blend=
           (1-T.MathUtils.smoothstep(Math.abs(gap+2),6,17))*
           (1-T.MathUtils.smoothstep(Math.abs(p.x-car.x),.74,1.76))
         const low=point(s-2.85,car.x,.56),aim=point(s+1,p.x,.36)
         from=from.map((q,i)=>mix(q,low[i],blend))
         to=to.map((q,i)=>mix(q,aim[i],blend))
         cam.fov=mix(cam.fov,vertical?82:59,blend)
-      }else if(trackside && Math.abs(gap)<car.half+7){
-        const side=car.lift?Math.sign(p.x):-Math.sign(car.x)
-        from=point(s-3.4,side*2.65,1.43)
-        to=point(s,p.x,.45)
-        cam.fov=vertical?76:49
       }
     }
     const age=r.miss?r.time-r.miss.time:1
     let rush=0
-    if(!opts.calm && !menu && !fall && age>=0 && age<.46){
+    if(!trackside && !opts.calm && !menu && !fall && age>=0 && age<.46){
       const pulse=Math.min(1,age/.045)*(1-age/.46)**2
       rush=r.miss.side*r.miss.strength*pulse
       cam.fov+=Math.abs(rush)*7
       roll+=rush*.028*Math.cos(age*26)
     }
-    const boost=opts.calm||fall||menu?0:p.boost||0
+    const boost=opts.calm||fall||menu||trackside?0:p.boost||0
     if(!trackside)cam.fov+=boost*6
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
@@ -148,6 +146,21 @@ export function view(canvas){
     animate(p,time,r.off,!fall && !opts.calm && (mode==='ride'||mode==='replay' && !trackside))
     scatter(s,opts.calm || impact?.vehicle!=null?null:impact)
     tracks(player.contacts,r.time,cam,!menu && !opts.calm,light)
-    capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost)
+    if(trackside){
+      cam.updateMatrixWorld()
+      player.head.getWorldPosition(helmetPosition).applyMatrix4(cam.matrixWorldInverse)
+      center.fromArray(fall?point(s-fall.hip.z,fall.hip.x,fall.hip.y):point(s,p.x,.29))
+      center.applyMatrix4(cam.matrixWorldInverse)
+      focus.depth=Math.max(.5,-mix(center.z,helmetPosition.z,.36))
+      focus.band=Math.max(fall?.84:.58,Math.abs(helmetPosition.z+focus.depth)+.17)
+      focus.pan.set(0,0)
+      if(fixed){
+        direction.fromArray(point(s+.5,p.x)).sub(mount.fromArray(point(s-.5,p.x)))
+        direction.transformDirection(cam.matrixWorldInverse)
+        focus.pan.set(direction.x,direction.y).multiplyScalar(
+          Math.min(rate,1)*p.v*cam.projectionMatrix.elements[5]/(2*focus.depth*210))
+      }
+    }
+    capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null)
   }
 }

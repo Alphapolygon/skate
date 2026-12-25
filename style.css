@@ -136,6 +136,11 @@ footer{gap:24px}
   background:linear-gradient(transparent,#05131ee3);font:clamp(16px,1.42vw,24px) Cond;text-transform:uppercase;
   letter-spacing:.055em;text-shadow:0 1px 5px #1119
 }
+body.clean-replay{cursor:none}
+.clean-replay header,.clean-replay #replay{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ .clean-replay header,.clean-replay #replay{transition:opacity .32s ease}
+}
 #timebar{grid-area:time;display:flex;align-items:baseline;gap:1em;white-space:nowrap}
 #replayTime{font-variant-numeric:tabular-nums}
 #moment{font-weight:normal;color:#72f9ff}

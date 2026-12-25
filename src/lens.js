@@ -1,6 +1,25 @@
 import * as T from '../vendor/three.module.min.js'
 
+import {aperturePass} from './aperture.js'
 import {shafts,scatterGLSL,lightMeter} from './optics.js'
+
+const grade=`
+      vec3 filmGrain(vec3 col,float amount,float n){
+        return col+amount*sqrt(max(col,0.0))*n;
+      }
+      vec3 finishFilm(vec3 col,float night,float seed){
+        // Soft shoulder retains colour in sunlit paint and pale fabric.
+        vec3 highlight=max(vec3(0.),col-.66);
+        col=min(col,.66)+.39*highlight/(.39+highlight);
+        // Keep a little colour in the blacks and roll saturation off in
+        // bright foliage, where the sensor response approaches white.
+        float luma=dot(col,vec3(.2126,.7152,.0722));
+        col=mix(col,vec3(luma),.055+.16*smoothstep(.35,.91,luma));
+        col=pow(max(col,0.),vec3(mix(1.14,.96,night)));
+        float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))+seed))-.5;
+        col=filmGrain(col,.045,noise);
+        return max(col,0.)+vec3(.002,.003,.006);
+      }`
 
 // Keep the HUD sharp. Only the linear scene passes through the camera shader.
 export function lens(renderer){
@@ -45,6 +64,8 @@ export function lens(renderer){
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
     bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
     gain:{value:null},adapt:{value:1},seed:{value:0},night:{value:0}}
+  const aperture=aperturePass(hdr,compact,uniforms.resolution,grade,uniforms.seed,uniforms.night)
+  uniforms.optics=aperture.optics
   const shader=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,
     vertexShader:`
       varying vec2 coord;
@@ -148,9 +169,8 @@ export function lens(renderer){
         return mix(light,col,transmittance);
       }
       varying vec2 coord;
-      vec3 filmGrain(vec3 col,float amount,float n){
-        return col+amount*sqrt(max(col,0.0))*n;
-      }
+      ${grade}
+      uniform vec4 optics;
       void main(){
         vec2 d=coord*2.-1.;
         float edge=dot(d,d)*.5;
@@ -187,23 +207,23 @@ export function lens(renderer){
           col+=boost*vec3(.75,1.,.51)*(.05+.35*threads)*smoothstep(.3,1.,edge);
           col+=wake*vec3(.69,.88,1.)*(.105+.60*threads)*smoothstep(.15,.95,edge);
         }
-        // Soft shoulder retains colour in sunlit paint and pale fabric.
-        vec3 highlight=max(vec3(0.),col-.66);
-        col=min(col,.66)+.39*highlight/(.39+highlight);
-        // Keep a little colour in the blacks and roll saturation off in
-        // bright foliage, where the sensor response approaches white.
-        float luma=dot(col,vec3(.2126,.7152,.0722));
-        col=mix(col,vec3(luma),.055+.16*smoothstep(.35,.91,luma));
-        col=pow(max(col,0.),vec3(mix(1.14,.96,night)));
-        float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))+seed))-.5;
-        col=filmGrain(col,.045,noise);
-        gl_FragColor=vec4(max(col,0.)+vec3(.002,.003,.006),1.);
+        if(optics.x>0.){
+          // Reserve the thickness of the rider before opening up the
+          // disc. A car between camera and subject cannot move this plane.
+          float z=-eye.z;
+          float delta=z-optics.x;
+          float radius=sign(delta)*max(0.,abs(delta)-optics.y)*optics.z/max(.08,z);
+          float code=.5+.5*clamp(radius/optics.w,-1.,1.);
+          gl_FragColor=vec4(col,code);
+          return;
+        }
+        gl_FragColor=vec4(finishFilm(col,night,seed),1.);
         #include <colorspace_fragment>
       }`
   })
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),shader)
   screen.add(quad)
-  return (scene,cam,t,speed,night,still,rush,boost)=>{
+  return (scene,cam,t,speed,night,still,rush,boost,focus)=>{
     renderer.getDrawingBufferSize(size)
     film.setSize(size.x,size.y)
     const p=cam.projectionMatrix.elements
@@ -244,7 +264,12 @@ export function lens(renderer){
     renderer.setRenderTarget(bloom)
     renderer.render(screen,camera)
     quad.material=shader
-    renderer.setRenderTarget(null)
+    if(focus)aperture.begin(renderer,cam,focus)
+    else{
+      uniforms.optics.value.x=0
+      renderer.setRenderTarget(null)
+    }
     renderer.render(screen,camera)
+    if(focus)aperture.finish(renderer,screen,quad,camera)
   }
 }

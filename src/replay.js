@@ -1,4 +1,5 @@
 import {mix,point,clamp} from './ride.js'
+import {position} from './traffic.js'
 
 // Copy at 30 Hz, keeping sub-frame timestamps for impacts, recoveries and finish.
 export function record(frames,r,hour,event){
@@ -62,24 +63,78 @@ export function mounts(frames){
   return sides
 }
 
+function angle(s){
+  const d=s%240
+  return d<40?0:d<121?1:d<157?2:3
+}
+
+// Decide the angle at closest approach, then hold it across the pass.
+// Planning from recorded time makes scrubbing and slow motion repeatable.
+export function passShots(frames){
+  const nearest=new Map(),cuts=[]
+  let last
+  for(const frame of frames){
+    const {p,time,fleet,starts,crash}=frame
+    const next=angle(p.s)
+    if(next!==last)cuts.push(time)
+    last=next
+    if(crash)continue
+    const car=fleet[starts.length-1]
+    if(!car)continue
+    const gap=Math.abs(position(car,frame)-p.s)
+    if(gap<10 && gap<(nearest.get(car)?.gap??Infinity))
+      nearest.set(car,{p,time,gap})
+  }
+  const shots=[]
+  for(const [car,{p,time}] of nearest){
+    const low=car.lift && Math.abs(p.x-car.x)<1.5
+    const half=clamp((low?16:10)/Math.max(1,p.v-car.speed),.5,1.15)
+    const side=car.lift?Math.sign(p.x-car.x):-Math.sign(car.x)
+    const shot={start:time-half,end:time+half,low,x:car.x,side:side||1}
+    // Absorb short fragments of the surrounding shot at either cut.
+    for(const cut of cuts){
+      if(cut<shot.start && shot.start-cut<.44)shot.start=cut
+      if(cut>shot.end && cut-shot.end<.44)shot.end=cut
+    }
+    const previous=shots.at(-1)
+    if(previous && shot.start-previous.end<.44)
+      previous.end=shot.start=(shot.start+previous.end)/2
+    shots.push(shot)
+  }
+  return shots
+}
+
 // Distance-based cuts keep the rider in frame even after a slow corner.
-export function shot(p,vertical,calm,verges){
+export function shot(p,aspect,calm,verges,pass){
+  const vertical=aspect<.82
   const {s,x}=p
   const to=point(s,x,.37)
   const section=Math.floor(s/240),d=s%240,side=section%2?1:-1
   const lens=f=>vertical?Math.min(96,f*1.7):f
   if(calm)return {from:point(s-4,x*.6,2),to,fov:lens(48)}
-  if(d<40 || (d>=121 && d<157)){
-    const low=d>=121
+  if(pass){
+    if(pass.low)return {from:point(s-2.85,pass.x,.56),to:point(s+1,x,.36),fov:vertical?82:59}
+    return {from:point(s-3.4,pass.side*2.35,1.3),to:point(s,x,.45),fov:vertical?76:49}
+  }
+  const cut=angle(s)
+  if(cut===0 || cut===2){
+    const low=cut===2
     const offset=d-(low?139:20)
     const verge=verges.get(Math.round(s-offset))??(low?-side:side)
     const from=point(s-offset,verge*2.88,low?.38:1.55)
+    // Ease the zoom with subject distance. A soft minimum keeps the
+    // lens from snapping wide open as the rider passes the tripod.
     const distance=Math.hypot(offset,x-verge*2.88)
-    return {from,to,fov:lens(clamp(180/Math.max(distance,3),17,60))}
+    const field=2*Math.atan((low?1.13:1.26)/Math.hypot(distance,1.3))*180/Math.PI
+    // Wide side profiles need enough horizontal room for the rider's
+    // feet, especially on tall phones at the closest point of the pan.
+    const base=Math.hypot(9.4,field)
+    const fit=2*Math.atan(Math.tan(base*Math.PI/360)*1.13/aspect)*180/Math.PI
+    return {from,to,fov:Math.max(base,Math.min(106,fit)),fixed:true}
   }
-  if(d<121){
+  if(cut===1){
     const t=(d-40)/81
-    return {from:point(s+(vertical?4.05:3.45)-t*1.18,clamp(x+side*(1.9-t),-2.7,2.7),.98-.61*t),to,fov:lens(vertical?51:47)}
+    return {from:point(s+(vertical?4.05:3.45)-t*.94,clamp(x+side*(1.9-t),-2.7,2.7),.98-.53*t),to,fov:lens(vertical?51:40)}
   }
   const u=(d-157)/83
   return {from:point(s-2.3-3.1*u,clamp(x*.61+side*(u-.5)*4.5,-2.62,2.62),.44+3.15*u*u),to,fov:lens(49)}
