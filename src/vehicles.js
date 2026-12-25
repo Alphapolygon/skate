@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {point,bend,bankAngle} from './ride.js'
+import {dimensions,vehiclePose} from './pose.js'
 import {models,position} from './traffic.js'
 
 const cube=new T.BoxGeometry()
@@ -95,7 +95,13 @@ function build(scene,model){
     group.add(tint,...args)
   }
   const {color,lift}=model
-  const r=lift?.62:.395,axle=lift?2.05:1.47,track=lift?1.14:.849
+  const {r,axle,track,w,panels:lowerBody}=dimensions(lift)
+  for(const panel of lowerBody){
+    const {x,y,z,w,h,d,paint}=panel
+    for(const side of x?[-1,1]:[1])for(const end of z?[-1,1]:[1]){
+      box(paint==='body'?color:paint??trim,x*side,y,z*end,w,h,d)
+    }
+  }
   const wheels=[]
   for(const s of [-1,1])for(const end of [-1,1]){
     const wheel=new T.Group()
@@ -104,7 +110,6 @@ function build(scene,model){
     wheels.push(wheel)
     const hub=parts(wheel,tire,chrome),spokes=parts(wheel,cube,chrome)
     const tread=parts(wheel,cube,rubber)
-    const w=lift?.36:.29
     hub.add(0x17181a,0,0,0,w,r*.98,r*.98)
     for(let i=0;i<32;i++){
       const a=i*Math.PI/16
@@ -125,10 +130,10 @@ function build(scene,model){
     // Portal hubs and a raised chassis leave a continuous open centre.
     box(trim,0,1.02,0,2.14,.2,5.93)
     for(const k of [-1,1]){
-      box(steel,k*.795,.918,0,.104,.079,5.91)
-      for(let j=0;j<6;j++)lit(0xffc165,k*.795,.874,j*.96-2.42,.06,.021,.32)
+      box(steel,k*.795,.764,0,.104,.059,5.91)
+      for(let j=0;j<6;j++)lit(0xffc165,k*.795,.73,j*.96-2.42,.06,.021,.32)
     }
-    for(let i=0;i<5;i++)box(0x47535d,0,.904,i*1.14-2.28,1.46,.061,.14)
+    for(let i=0;i<5;i++)box(0x47535d,0,.751,i*1.14-2.28,1.46,.012,.14)
     box(steel,0,2.044,2.887,.049,1.111,.036)
     for(const k of [-1,1]){
       box(steel,k*.76,2.071,2.891,.036,1.054,.044)
@@ -172,7 +177,6 @@ function build(scene,model){
       box(color,k*1.135,2.02,1.34,.05,.3,3.05)
       for(let j=0;j<6;j++)box(steel,k*1.14,2.02,.04+j*.5,.052,1.13,.052)
       for(const end of [-1,1]){
-        box(trim,k*1.06,1.06,end*axle,.21,.97,.27)
         box(trim,k*1.16,1.31,end*axle,.4,.11,1.48)
         box(trim,k*1.16,1.15,end*axle+.77,.4,.11,.44,.78)
         box(trim,k*1.16,1.15,end*axle-.77,.4,.11,.44,-.78)
@@ -180,7 +184,6 @@ function build(scene,model){
       lit(0xff9a0b,k*.88,3.14,-1.65,.21,.16,.19)
     }
     for(const end of [-1,1]){
-      box(trim,0,1.27,end*2.983,2.4,.51,.11)
       for(const side of [-1,1]){
         box(steel,side*.17,1.25,end*3.047,.25,.085,.018)
         for(let i=0;i<3;i++)box(0xffac13,side*(.56+.21*i),1.25,end*3.047,.118,.41,.018,0,side*.41)
@@ -190,8 +193,6 @@ function build(scene,model){
     }
   }else{
     // Short overhangs, roof basket, split windows and a rear spare tyre.
-    box(trim,0,.47,0,1.81,.33,4.35)
-    box(color,0,.847,0,1.93,.693,4.43)
     box(glass,0,1.465,.372,1.789,.666,3.31)
     box(trim,0,1.205,.255,1.882,.06,3.819)
     box(glass,0,1.458,-1.244,1.78,.684,.32,.49)
@@ -222,13 +223,11 @@ function build(scene,model){
       box(color,k*.707,1.218,-1.861,.108,.073,.642,-.056)
       for(const z of [-.494,.686])box(trim,k*.967,1.054,z,.033,.049,.204)
       box(trim,k*1.032,1.34,-1.18,.27,.15,.17)
-      box(trim,k*.955,.477,0,.146,.114,1.979)
       for(const end of [-1,1]){
         box(trim,k*.924,.819,end*axle,.2,.11,.96)
         box(trim,k*.928,.653,end*axle+.45,.199,.107,.416,1.02)
         box(trim,k*.928,.653,end*axle-.45,.199,.107,.416,-1.02)
       }
-      box(trim,0,.535,k*2.227,1.989,.214,.16)
       box(steel,0,.523,k*2.308,1.055,.129,.054)
       box(trim,k*.743,.979,-2.228,.36,.282,.076)
       lit(0xfff6c5,k*.743,1.068,-2.271,.299,.036,.021)
@@ -273,19 +272,10 @@ function build(scene,model){
     spareTrim.finish();rim.finish()
   }
   panels.finish();lamps.finish();enamel.finish();glasswork.finish();metal.finish()
-  const back=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),basis=new T.Matrix4()
   return (car,d,s,start)=>{
     body.visible=d-s<125 && d-s> -52
     if(!body.visible)return
-    const a=point(d-axle,car.x),b=point(d+axle,car.x)
-    const direction=car.speed<0?-1:1
-    body.position.fromArray(a).lerp(back.fromArray(b),.5)
-    back.fromArray(a).sub(up.fromArray(b)).multiplyScalar(direction)
-    const {angle}=bend(d)
-    right.set(Math.cos(angle),-bankAngle(d),Math.sin(angle)).normalize().multiplyScalar(direction)
-    up.crossVectors(back,right).normalize()
-    back.crossVectors(right,up)
-    body.quaternion.setFromRotationMatrix(basis.makeBasis(right,up,back))
+    vehiclePose(body,car,d,axle)
     for(const wheel of wheels)wheel.rotation.x=-Math.abs(d-start)/r
   }
 }

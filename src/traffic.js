@@ -1,3 +1,5 @@
+import {clearance} from './contact.js'
+
 // Mesh identities stay stable so retries can reuse the same GPU resources.
 const paints=[0xcc3f26,0xf2bc43,0xf0f0d7,0x3381b3,0xd35223,0xf2ebce,0x29849e,
   0xc3362a,0xe9aa31,0xe8522d,0x42937a,0xf0ce91,0xc13b29,0xe1bb58]
@@ -60,19 +62,14 @@ export function contact(r){
   const p=r.p
   for(const car of r.fleet){
     if(car.order<r.starts.length-1)continue
-    const gap=position(car,r)-p.s
-    if(gap>car.half+1.05 || gap< -car.half-.8)continue
-    const dx=Math.abs(p.x-car.x)
-    const reach=.41+.13*Math.abs(p.lean)
-    let clearance=dx-car.width-reach
-    if(clearance<=0){
-      if(!car.lift || dx+reach>=.96 || p.tuck<.72 || p.wave>=.1)return car
-      r.under=car.id
-      clearance=.96-dx-reach
-    }
-    if(clearance<.36 && p.v-car.speed>10 && (!r.close || clearance<r.close.gap)){
+    const d=position(car,r)
+    if(Math.abs(d-p.s)>car.half+1.55)continue
+    const {gap,hit,inside}=clearance(p,r.time,car,d)
+    if(hit)return car
+    if(inside)r.under=car.id
+    if(gap<.36 && p.v-car.speed>10 && (!r.close || gap<r.close.gap)){
       const side=Math.sign(car.x-p.x)||1
-      r.close={id:car.id,side:r.under==null?side:-side,gap:clearance}
+      r.close={id:car.id,side:r.under==null?side:-side,gap:Math.max(0,gap)}
     }
     return
   }

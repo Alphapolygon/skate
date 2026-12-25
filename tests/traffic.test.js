@@ -119,3 +119,43 @@ test('wide passes, crawling past a car and a last-second hit give no near miss',
     assert.equal(r.misses,0)
   }
 })
+
+test('leaning away clears the same wheel that catches the extended hand',()=>{
+  for(const speed of [-11,6])for(const side of [-1,1]){
+    const {r,car}=encounter(false,speed)
+    car.x=side*1.04
+    r.starts[0].s=22.5
+    Object.assign(r.p,{s:21,x:car.x-side*1.45,tuck:1,lean:-side})
+    assert.equal(contact(r),undefined)
+    assert.ok(r.close.gap>.09 && r.close.gap<.12)
+    r.p.lean=side
+    assert.equal(contact(r),car)
+  }
+})
+
+test('the approach and exit corners leave room for the narrow ends of the rider',()=>{
+  for(const speed of [-11,6]){
+    const {r,car}=encounter(false,speed)
+    Object.assign(r.p,{s:21,x:car.x-1.31,tuck:1})
+    r.starts[0].s=24.05
+    assert.equal(contact(r),undefined)
+    r.starts[0].s=22.36
+    assert.equal(contact(r),car)
+    r.starts[0].s=18.05
+    assert.equal(contact(r),undefined)
+  }
+})
+
+test('a tucked rider can slide under a truck without dragging a foot into a tire',()=>{
+  for(const side of [-1,1]){
+    const {r,car}=encounter(true,-10)
+    Object.assign(r.p,{s:21,x:side*.31,tuck:1,lean:side})
+    for(let i=40;i>=-40;i--){
+      r.starts[0].s=r.p.s+i/10
+      assert.equal(contact(r),undefined)
+    }
+    r.p.s+=2
+    assert.equal(contact(r),'clear')
+    assert.equal(r.passes,1)
+  }
+})

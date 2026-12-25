@@ -1,47 +1,8 @@
 import {traffic,moveTraffic,contact,position} from './traffic.js'
 
-import {tracks} from './tracks.js'
+import {length,gates,grade,bend,clamp,mix} from './road.js'
+export * from './road.js'
 
-export let course,length,gates,turns
-export const clamp = (x,l,h) => Math.max(l,Math.min(h,x))
-export const mix = (a,b,f) => a+(b-a)*f
-export function bend(s) {
-  let i=1
-  while(i<turns.length-1 && s>turns[i][0]) i++
-  const [a,u]=turns[i-1], [b,v]=turns[i]
-  const f=clamp((s-a)/(b-a),0,1)*Math.PI
-  return {angle:mix(u,v,(1-Math.cos(f))/2)*Math.PI/180,
-    curve:Math.sin(f)*(v-u)*Math.PI**2/(360*(b-a))}
-}
-// s measures distance along the surface, including the vertical drop.
-export const grade=s=>course.grade(s)
-const route=[]
-// A course is changed only from the title or results screen.
-export function selectTrack(index){
-  if(!tracks[index])throw new RangeError('Unknown track')
-  course=tracks[index]
-  length=course.length
-  gates=course.gates
-  turns=course.turns
-  route.length=0
-  route.push({x:0,y:0,z:0})
-  for(let i=0;i<length+104;i++){
-    const {angle}=bend(i+.5),drop=grade(i+.5),run=Math.sqrt(1-drop*drop)
-    route.push({x:route[i].x+Math.sin(angle)*run,y:route[i].y-drop,z:route[i].z-Math.cos(angle)*run})
-  }
-}
-selectTrack(0)
-export function elevation(s){
-  const i=clamp(Math.floor(s),0,route.length-2)
-  return mix(route[i].y,route[i+1].y,s-i)
-}
-export const bankAngle=s=>bend(s).curve*2.9
-export function point(s,x=0,y=0) {
-  const i=clamp(Math.floor(s),0,route.length-2),a=route[i],b=route[i+1]
-  const {angle,curve}=bend(s)
-  return [mix(a.x,b.x,s-i)+x*Math.cos(angle),mix(a.y,b.y,s-i)+y-x*curve*2.9,
-    mix(a.z,b.z,s-i)+x*Math.sin(angle)]
-}
 export const dt=1/120
 export const crashSeconds=2.35
 
@@ -97,6 +58,10 @@ export function step(r,input) {
   const drift=curve*p.v*p.v*.275
   r.dx=mix(r.dx,steer-drift,dt*(9-2*p.tuck+4*p.drag))
   p.x+=dt*r.dx
+  // Advance both the rider and traffic to this tick before testing contact.
+  const prev=p.s
+  const travel=dt*p.v/(1-curve*p.x)
+  p.s=Math.min(length,p.s+travel)
   const collision=contact(r)
   if(collision && collision!=='clear'){
     const side=collision.x>0?1:-1
@@ -108,6 +73,7 @@ export function step(r,input) {
     return 'crash'
   }
   if(Math.abs(p.x)>3.36){
+    p.s=prev
     if(p.v>13 || Math.abs(r.dx)>3.15){
       r.close=null
       r.crash={age:0,start:r.time,v:p.v,side:Math.sign(p.x),lateral:Math.abs(r.dx)}
@@ -119,9 +85,6 @@ export function step(r,input) {
     return 'off'
   }
   r.off=scrub
-  const prev=p.s
-  const travel=dt*p.v/(1-curve*p.x)
-  p.s=Math.min(length,p.s+travel)
   const gate=gates[r.splits.length]
   if(gate && p.s>=gate.s){
     r.splits.push(r.time-dt*(p.s-gate.s)/travel)

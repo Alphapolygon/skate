@@ -43,7 +43,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 
 ## Project
 
-- `src/tracks.js` defines headings, grades, gates and progression. `src/ride.js` builds the active route and runs the fixed 120 Hz simulation, split timing and local rankings.
+- `src/tracks.js` defines headings, grades, gates and progression. `src/road.js` builds the active route. `src/ride.js` runs the fixed 120 Hz simulation, split timing and local rankings.
 - `src/sun.js` calculates the daily sun path. `src/optics.js` samples the directional shadow map along each view ray to scatter sunlight through gaps in the canopy. Its light meter adapts exposure to the scene. Reduced motion keeps the exposure steady.
 - `src/woods.js` draws seasonal foliage textures at startup for the instanced trees, shrubs and grass.
 - `src/weather.js` builds the HDR sky and the wet asphalt material. Reflections use the sky plus nearby objects visible in the frame. Wetness has no effect on handling.
@@ -51,7 +51,8 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/hill.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
 - `src/motion.js` draws dust and debris. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
-- `src/traffic.js` defines vehicle movement, collisions and truck clearances. `src/vehicles.js` models the vehicles and rotating wheels.
+- `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.
+- `src/pose.js` shares the rider's joint positions, road alignment and vehicle dimensions with `src/contact.js`. Collision checks use the moving limbs, helmet, torso and board wheels against individual tyres and panels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
 - `src/main.js` handles input, presentation and storage. `src/audio.js` synthesizes wheel, wind and impact sounds.
 - `vendor/` includes Three.js r180 (MIT) and Latin subsets of Anton, Barlow and Barlow Condensed (SIL Open Font License). License texts are included.
