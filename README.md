@@ -95,7 +95,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/hill.js`, `src/landmarks.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/aperture.js` renders depth of field and panning blur for Trackside replays.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
-- `src/motion.js` draws dust and debris. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
+- `src/motion.js` draws debris and short, ground-level traces of dust that respond to speed, lean and braking. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/pose.js` shares the rider's joint positions, road alignment and vehicle dimensions with `src/contact.js`. Collision checks use the moving limbs, helmet, torso and board wheels against individual tyres and panels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.

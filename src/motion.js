@@ -1,59 +1,95 @@
 import * as T from '../vendor/three.module.min.js'
-import {clamp,point,course} from './ride.js'
+import {clamp,point} from './ride.js'
 
-// Camera-facing dust expands at the actual contact patches and stays behind.
-export function dust(scene){
+function dustMap(){
   const c=document.createElement('canvas')
   c.width=c.height=64
   const ctx=c.getContext('2d')
-  const g=ctx.createRadialGradient(32,32,1,32,32,32)
-  g.addColorStop(0,'rgba(255,244,218,.63)')
-  g.addColorStop(.33,'rgba(245,226,194,.36)')
-  g.addColorStop(1,'rgba(242,211,172,0)')
-  ctx.fillStyle=g
-  ctx.fillRect(0,0,64,64)
-  const map=new T.CanvasTexture(c)
-  map.colorSpace=T.SRGBColorSpace
-  const material=new T.MeshBasicMaterial({map,transparent:true,opacity:.26,depthWrite:false})
-  const count=280
-  const cloud=new T.InstancedMesh(new T.PlaneGeometry(),material,count)
+  // A few uneven wisps, with clear space between their denser centres.
+  for(let i=0;i<12;i++){
+    const x=32+Math.sin(i*7.7)*17,y=32+Math.cos(i*4.4)*7
+    const g=ctx.createRadialGradient(x,y,0,x,y,8+5*Math.sin(i*1.3))
+    g.addColorStop(0,'rgba(255,255,255,.62)')
+    g.addColorStop(1,'rgba(255,255,255,0)')
+    ctx.fillStyle=g
+    ctx.fillRect(0,0,64,64)
+  }
+  return new T.CanvasTexture(c)
+}
+
+// Sample the path at fixed distances so slow motion and high refresh rates
+// don't stack extra dust under the rider. Only planted limbs supply contacts.
+const spacing=.21,life=.18,maxTravelRate=52
+export function dust(scene,map=dustMap()){
+  const material=new T.MeshLambertMaterial({
+    map,color:0xccc6bb,transparent:true,vertexColors:true,depthWrite:false
+  })
+  const count=4*Math.ceil(life*maxTravelRate/spacing)
+  const plane=new T.PlaneGeometry()
+  const color=new T.InstancedBufferAttribute(new Float32Array(count*4),4)
+  plane.setAttribute('color',color.setUsage(T.DynamicDrawUsage))
+  const cloud=new T.InstancedMesh(plane,material,count)
+  cloud.instanceMatrix.setUsage(T.DynamicDrawUsage)
   cloud.frustumCulled=false
+  cloud.receiveShadow=true
   scene.add(cloud)
   const particle=new T.Object3D(),previous=[],puffs=[]
-  let last=-1,seq=0
-  return (contacts,t,cam,enabled,night)=>{
-    material.color.set([0xc3bbaa,0xf3c88a,0xdbefff,0xc0ad98][course.index])
-    material.color.multiplyScalar(1-.51*night)
-    const elapsed=t-last
-    last=t
-    if(!enabled || elapsed<0 || elapsed>.22){
+  const up=new T.Vector3(),normal=new T.Vector3(),inverse=new T.Quaternion()
+  let last=-1,distance=0
+  return (player,p,t,cam,enabled)=>{
+    const elapsed=t-last,travel=p.s-distance
+    if(!enabled || elapsed<0 || elapsed>life || travel<0 || travel>elapsed*maxTravelRate+.05){
       puffs.length=previous.length=0
     }
-    if(enabled && elapsed>0)contacts.forEach((v,i)=>{
+    up.set(0,1,0).applyQuaternion(player.base.quaternion)
+    if(enabled && elapsed>0)player.contacts.forEach((v,i)=>{
       const prev=previous[i]
-      if(v){
-        const n=prev?Math.min(14,Math.ceil(prev.distanceTo(v)/.19)):1
-        for(let j=0;j<n;j++){
-          const pos=v.clone().lerp(prev||v,j/n)
-          puffs.push({pos,start:t-elapsed*j/n,seed:++seq*2.4,side:i%2?1:-1})
-        }
-      }
       previous[i]=v
+      if(!prev || !v || travel<=0)return
+      const glove=i<2,side=i%2?1:-1
+      const load=Math.max(p.drag,side*p.lean*(glove?.82:.63))
+      const pressure=T.MathUtils.smoothstep(load,.28,1)
+      const strength=pressure*T.MathUtils.smoothstep(p.v,7,28)*(glove?.28:.37)
+      if(strength<.004)return
+      const phase=i*.37
+      for(let k=Math.floor(distance/spacing+phase)+1;k<=p.s/spacing+phase;k++){
+        const f=((k-phase)*spacing-distance)/travel
+        const seed=k*2.4+i*3.1
+        const grit=.5+.5*Math.sin(seed*5.13+Math.sin(k*.41)*3)
+        if(grit<.18)continue
+        const pos=prev.clone().lerp(v,f)
+        const drift=v.clone().sub(prev).normalize().multiplyScalar(.7+grit)
+        drift.addScaledVector(up,.34+.43*grit)
+        puffs.push({pos,drift,start:last+elapsed*f,alpha:strength*grit,size:.145+.088*grit})
+      }
     })
-    while(puffs.length && (puffs.length>count || t-puffs[0].start>.51))puffs.shift()
-    particle.quaternion.copy(cam.quaternion)
-    cloud.count=puffs.length
-    for(let i=0;i<cloud.count;i++){
-      const {pos,start,seed,side}=puffs[i],age=t-start
-      const size=(.15+age*(1.52+.58*Math.sin(seed)))*clamp((.51-age)*4.7,0,1)
-      particle.position.copy(pos)
-      particle.position.x+=age*(Math.sin(seed)*.82+side*.4)
-      particle.position.y+=.034+size*.24+age*(.48+.38*Math.cos(seed*4))
-      particle.position.z+=age*Math.cos(seed)*.7
-      particle.scale.set(size*1.46,size*.89,1)
-      particle.updateMatrix()
-      cloud.setMatrixAt(i,particle.matrix)
+    last=t
+    distance=p.s
+    if(!puffs.length){
+      cloud.count=0
+      return
     }
+    // Face the camera but light the particles from above the banked
+    // pavement. Sun, tree shadows and headlights now affect the same dust.
+    particle.quaternion.copy(cam.quaternion)
+    normal.copy(up).applyQuaternion(inverse.copy(cam.quaternion).invert())
+    const normals=plane.attributes.normal
+    for(let i=0;i<normals.count;i++)normals.setXYZ(i,normal.x,normal.y,normal.z)
+    normals.needsUpdate=true
+    let n=0
+    for(const puff of puffs){
+      const age=t-puff.start
+      if(age>=life || n===count)continue
+      const u=age/life
+      particle.position.copy(puff.pos).addScaledVector(puff.drift,age).addScaledVector(up,.014-1.6*age*age)
+      particle.scale.setScalar(puff.size+age*.84)
+      particle.updateMatrix()
+      cloud.setMatrixAt(n,particle.matrix)
+      color.setXYZW(n,1,1,1,puff.alpha*(1-u)**2)
+      puffs[n++]=puff
+    }
+    cloud.count=puffs.length=n
+    color.needsUpdate=true
     cloud.instanceMatrix.needsUpdate=true
   }
 }

@@ -146,7 +146,7 @@ export function view(canvas){
     animate(p,time,r.off,!fall && !opts.calm && (prepare||mode==='ride'||mode==='replay' && !trackside))
     const debris=opts.calm || impact?.vehicle!=null?null:impact
     scatter(s,prepare?{age:.22,v:p.v,side:1}:debris)
-    tracks(player.contacts,r.time,cam,!menu && !opts.calm,light)
+    tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm)
     if(trackside){
       cam.updateMatrixWorld()
       player.head.getWorldPosition(helmetPosition).applyMatrix4(cam.matrixWorldInverse)
