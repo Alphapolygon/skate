@@ -1,6 +1,6 @@
 # Keep Rolling
 
-Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp.
+Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Your device clock drives the sky, lighting, shadows and automatic headlamp. The fictional valley has sunrise at 05:45 and sunset at 19:30 local time. No location access is needed. The replay uses the time recorded during the run.
 
 ## Play
 
@@ -44,6 +44,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 ## Project
 
 - `src/tracks.js` defines headings, grades, gates and progression. `src/ride.js` builds the active route and runs the fixed 120 Hz simulation, split timing and local rankings.
+- `src/sun.js` calculates the daily sun path. `src/optics.js` samples the directional shadow map along each view ray to scatter sunlight through gaps in the canopy. Its light meter adapts exposure to the scene. Reduced motion keeps the exposure steady.
 - `src/woods.js` draws seasonal foliage textures at startup for the instanced trees, shrubs and grass.
 - `src/weather.js` builds the HDR sky and the wet asphalt material. Reflections use the sky plus nearby objects visible in the frame. Wetness has no effect on handling.
 - `src/apparel.js` generates cloth textures, creased sleeves, denim and shoes. `src/helmet.js` models the shell and smoked visor.

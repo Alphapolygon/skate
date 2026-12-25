@@ -54,7 +54,7 @@ export function atmosphere(scene,sky,offset,hdr){
   scene.userData.sunDir=offset
   if(hdr)scene.environment=env
   const uniforms={haze:{value:scene.userData.air.color},sunTint:{value:scene.userData.air.sun},
-    dome:{value:env},tint:{value:scene.background},sunDir:{value:offset},dark:{value:0}}
+    dome:{value:env},tint:{value:scene.background},sunDir:{value:offset},daylight:{value:0}}
   const dome=new T.Mesh(new T.SphereGeometry(246,48,24),new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`
@@ -67,28 +67,29 @@ export function atmosphere(scene,sky,offset,hdr){
       varying vec3 ray;
       uniform sampler2D dome;
       uniform vec3 tint,sunDir,haze,sunTint;
-      uniform float dark;
+      uniform float daylight;
       void main(){
         vec3 dir=normalize(ray);
         float light=max(dot(dir,normalize(sunDir)),0.);
         vec2 st=vec2(atan(dir.z,dir.x)*.15915494+.5,asin(clamp(dir.y,-1.,1.))*.31830989+.5);
         vec3 sky=texture2D(dome,st).rgb;
         sky=mix(vec3(1.05),sky*.85,smoothstep(.43,.64,dir.y));
-        vec3 halo=vec3(1.,.82,.64)*(.42*pow(light,14.)+2.6*pow(light,220.)+12.*pow(light,3500.));
+        vec3 halo=sunTint*(.46*pow(light,12.)+3.1*pow(light,156.)+10.*pow(light,2000.)
+          +36.*smoothstep(.99991,.99999,light));
         // Carry the colour of the low air up beyond the mountain skyline.
         // The narrow warmer band strengthens as the key light turns amber.
         float twilight=max(0.,sunTint.r-sunTint.b);
         vec3 horizon=haze*1.94+sunTint*twilight*.43;
         vec3 color=mix(horizon,tint*sky,smoothstep(.03,.58,dir.y));
         color=mix(haze*.86,color,smoothstep(-.45,.08,dir.y));
-        gl_FragColor=vec4(color+halo*pow(1.-dark,3.),1.);
+        gl_FragColor=vec4(color+halo*daylight,1.);
       }`
   }))
   dome.renderOrder=-5
   sky.add(dome)
   return lamps=>{
-    uniforms.dark.value=lamps
-    scene.environmentIntensity=.42*(1-lamps)+.065
+    uniforms.daylight.value=scene.userData.air.daylight
+    scene.environmentIntensity=.32*(1-lamps)+.065
   }
 }
 

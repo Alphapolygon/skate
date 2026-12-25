@@ -1,5 +1,7 @@
 import * as T from '../vendor/three.module.min.js'
 
+import {shafts,scatterGLSL,lightMeter} from './optics.js'
+
 // Keep the HUD sharp. Only the linear scene passes through the camera shader.
 export function lens(renderer){
   const hdr=renderer.extensions.has('EXT_color_buffer_float')
@@ -33,11 +35,15 @@ export function lens(renderer){
         gl_FragColor=vec4(glow*.068,1.);
       }`
   })
+  const perspective={value:new T.Vector4()}
+  const rays=shafts(film,perspective,compact)
+  const meter=lightMeter(film,hdr)
   const uniforms={
+    beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},daylight:{value:0},
     viewToWorld:{value:new T.Matrix3()},airTint:{value:new T.Color()},sunTint:{value:new T.Color()},
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
-    bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective:{value:new T.Vector4()},rush:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
-    exposure:{value:1},seed:{value:0},night:{value:0}}
+    bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
+    gain:{value:null},adapt:{value:1},seed:{value:0},night:{value:0}}
   const shader=new T.ShaderMaterial({uniforms,depthWrite:false,depthTest:false,
     vertexShader:`
       varying vec2 coord;
@@ -46,7 +52,7 @@ export function lens(renderer){
         gl_Position=vec4(position.xy,0.,1.);
       }`,
     fragmentShader:`
-      uniform sampler2D bloom,frame,depthMap;
+      uniform sampler2D bloom,frame,depthMap,gain;
       uniform vec2 resolution;
       uniform vec4 perspective;
       float distanceAt(vec2 uv){
@@ -97,10 +103,11 @@ export function lens(renderer){
         }
         return result;
       }
-      uniform float speed, exposure, seed, night, rush;
+      uniform float speed, adapt, seed, night, rush;
       uniform mat3 viewToWorld;
       uniform vec3 airTint,sunTint,sunDir;
       uniform float density,farClip;
+      ${scatterGLSL}
       // Integrate an exponentially thinning layer along the sightline.
       // Looking down into the valley crosses denser air than looking up
       // at a crest. The sky dome leaves depth at the far clip plane.
@@ -117,7 +124,7 @@ export function lens(renderer){
         float mu=max(0.,dot(dir,sunDir));
         float scatter=.27*pow(mu,4.)+1.05*pow(mu,22.);
         vec3 light=airTint*(.86+.25*smoothstep(-.35,.15,dir.y));
-        light+=sunTint*scatter*(1.-night)*.47;
+        light+=sunTint*scatter*daylight*.32;
         return mix(light,col,transmittance);
       }
       varying vec2 coord;
@@ -146,9 +153,11 @@ export function lens(renderer){
         vec3 glow=texture2D(bloom,uv).rgb*.32;
         glow+=.17*(texture2D(bloom,uv+vec2(stride.x,0.)).rgb+texture2D(bloom,uv-vec2(stride.x,0.)).rgb
                   +texture2D(bloom,uv+vec2(0.,stride.y)).rgb+texture2D(bloom,uv-vec2(0.,stride.y)).rgb);
-        col+=glow*(.21+night*.38);
-        col=aerialPerspective(eye,col);
+        col+=glow*(.28+night*.31);
+        col=aerialPerspective(eye,col)+sunlight(uv,eye);
         // Slightly cool overexposed highlights, with less contrast after dark.
+        float level=texture2D(gain,vec2(.5)).r;
+        float exposure=mix(1.34+adapt*(level-.5)*.81,1.08,night);
         col*=exposure*(1.-edge*edge*.39);
         col*=mix(vec3(1.),vec3(.99,1.04,1.12),smoothstep(.15,.83,col.g));
         if(wake>0.){
@@ -159,7 +168,11 @@ export function lens(renderer){
         // Soft shoulder retains colour in sunlit paint and pale fabric.
         vec3 highlight=max(vec3(0.),col-.66);
         col=min(col,.66)+.39*highlight/(.39+highlight);
-        col=pow(max(col,0.),vec3(mix(1.11,.96,night)));
+        // Keep a little colour in the blacks and roll saturation off in
+        // bright foliage, where the sensor response approaches white.
+        float luma=dot(col,vec3(.2126,.7152,.0722));
+        col=mix(col,vec3(luma),.055+.16*smoothstep(.35,.91,luma));
+        col=pow(max(col,0.),vec3(mix(1.14,.96,night)));
         float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))+seed))-.5;
         col=filmGrain(col,.045,noise);
         gl_FragColor=vec4(max(col,0.)+vec3(.002,.003,.006),1.);
@@ -177,9 +190,14 @@ export function lens(renderer){
     uniforms.speed.value=speed
     uniforms.seed.value=still?0:(Math.floor(t*30)*.618)%1
     uniforms.night.value=night
-    uniforms.exposure.value=T.MathUtils.lerp(1.54+(still?0:.11*Math.sin(t*1.8)),1.08,night)
+    uniforms.adapt.value=still?0:1
     renderer.setRenderTarget(film)
     renderer.render(scene,cam)
+    const level=meter.next(t)
+    quad.material=meter.material
+    renderer.setRenderTarget(level)
+    renderer.render(screen,camera)
+    uniforms.gain.value=level.texture
     const {air,sunDir}=scene.userData
     uniforms.viewToWorld.value.setFromMatrix4(cam.matrixWorld)
     uniforms.sunDir.value.copy(sunDir).normalize()
@@ -187,6 +205,14 @@ export function lens(renderer){
     uniforms.sunTint.value.copy(air.sun)
     uniforms.density.value=air.density
     uniforms.farClip.value=cam.far
+    uniforms.daylight.value=air.daylight
+    if(air.daylight>0){
+      rays.setup(size,cam,air.shadow)
+      uniforms.beamPixel.value.set(1/rays.grid.width,1/rays.grid.height)
+      quad.material=rays.material
+      renderer.setRenderTarget(rays.grid)
+      renderer.render(screen,camera)
+    }
     bloom.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4))
     quad.material=blur
     renderer.setRenderTarget(bloom)

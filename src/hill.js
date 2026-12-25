@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
+import {solarPath} from './sun.js'
 import {atmosphere,pavement} from './weather.js'
 import {spruce,grass,brush,foliage,seasons} from './woods.js'
 import {course,point,bend,gates,mix,length,grade,bankAngle} from './ride.js'
@@ -367,7 +368,8 @@ export function hill(scene,hdr){
   Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:1,far:240})
   sun.shadow.bias=-.00011
   sun.shadow.normalBias=.022
-  const offset=new T.Vector3(24,33,-14).setLength(120)
+  const moon=new T.Vector3(.35,.68,-.64).normalize()
+  const offset=moon.clone().multiplyScalar(120)
   const right=new T.Vector3(0,1,0).cross(offset).normalize()
   const up=offset.clone().cross(right).normalize()
   const texel=2*radius/size
@@ -378,7 +380,7 @@ export function hill(scene,hdr){
   // hour, sky, fog, hemisphere, ground bounce, key light, fill strength, key strength, headlight
   const dark=['#15264e','#1a2b47','#87b6ff','#8365b2','#87aaff',.93,1.13,1]
   const dawn=['#d89492','#ac8182','#fdd1cf','#d98786','#ffab74',1.25,1.8,.4]
-  const day=['#c2e6ff','#8aa6ba','#daecff','#ffdbb6','#fff5e0',.95,5.25,0]
+  const day=['#c2e6ff','#8aa6ba','#cee4ff','#ffd5ad','#fff2da',.79,6.05,0]
   const evening=['#925e93','#896873','#ecbce5','#d88270','#ffac54',1.17,2,.34]
   const palette=[[0,dark],[5,dark],[6.5,dawn],[9,day],[16,day],
     [18.5,evening],[20.5,dark],[24,dark]]
@@ -389,7 +391,7 @@ export function hill(scene,hdr){
   const moonlight=['#293a62','#1f3252','#142741']
   scene.background=new T.Color()
   // The lens integrates the same air over terrain, foliage and ridges.
-  const air={color:new T.Color(),sun:sun.color,density:0}
+  const air={color:new T.Color(),sun:sun.color,density:0,daylight:0,shadow:sun.shadow}
   scene.userData.air=air
   const illuminating=atmosphere(scene,sky,offset,hdr)
   let last,lamps
@@ -410,13 +412,18 @@ export function hill(scene,hdr){
       ambient.intensity=mix(a[5],b[5],f)
       sun.intensity=mix(a[6],b[6],f)
       lamps=mix(a[7],b[7],f)
+      const path=solarPath(hour)
+      air.daylight=path.daylight
+      // Only one shadow map is needed. Hand the key over to the moon
+      // during twilight while the sun disk and shafts fade below the peaks.
+      const rise=T.MathUtils.smoothstep(hour,5,5.75)*(1-T.MathUtils.smoothstep(hour,19.5,20.5))
+      offset.set(path.x,path.y,path.z).lerp(moon,1-rise).setLength(120)
+      sun.intensity*=1-.76*rise*(1-path.daylight)
       illuminating(lamps)
       if(hdr)ambient.intensity*=.83
       air.density=[.0063,.0049,.0067,.0074][course.index]*(1+lamps*.44)
       mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).multiplyScalar(.33)
         .lerp(new T.Color(moonlight[j]).multiplyScalar(.41),lamps))
-      const phase=(hour-6)*Math.PI/12
-      offset.set(24*Math.cos(phase-1.25),19+16*Math.max(0,Math.sin(phase)),-14).setLength(120)
       right.set(0,1,0).cross(offset).normalize()
       up.copy(offset).cross(right).normalize()
     }
