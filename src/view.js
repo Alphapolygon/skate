@@ -3,6 +3,7 @@ import {point,bend,clamp,mix} from './ride.js'
 import {vehicles} from './vehicles.js'
 import {lens} from './lens.js'
 import {shot} from './replay.js'
+import {breeze} from './woods.js'
 import {hill} from './hill.js'
 import {ghost} from './ghost.js'
 import {rider} from './rider.js'
@@ -35,14 +36,17 @@ export function view(canvas){
   scene.add(cam)
   const lamp=new T.SpotLight(0xffe6bf,0,29,.54,.75,1.15)
   scene.add(lamp,lamp.target)
+  let quality=2
   function resize(){
     cam.aspect=innerWidth/innerHeight
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2550000/(innerWidth*innerHeight))))
+    renderer.setPixelRatio(Math.min(devicePixelRatio,[1,1.25,1.6,2][quality],Math.sqrt([920000,1560000,2550000,4100000][quality]/(innerWidth*innerHeight))))
     renderer.setSize(innerWidth,innerHeight,false)
   }
   window.addEventListener('resize',resize)
   resize()
   return function draw({mode,r,time,opts,hour,verges,pass,rival,frames,rate=1}){
+    if(opts.quality!==quality){quality=opts.quality;resize()}
+    breeze.value=opts.calm?0:time
     const menu=mode==='menu',prepare=mode==='prepare'
     const p=r.p,s=p.s
     const nearby=traffic.place(r)
@@ -94,13 +98,14 @@ export function view(canvas){
       from=player.head.localToWorld(mount.set(0,.194-.027*p.tuck,.041-.068*p.tuck)).toArray()
       if(still)from=point(s-.61,p.x,.74)
       else{
+        from[1]-=.033*p.drag*speed
         const distance=seam(s)
         if(Number.isFinite(distance)){
           const axle=Math.min(Math.abs(distance+.35),Math.abs(distance-.55))
           from[1]+=.012*Math.exp(-axle*axle*16)
         }
       }
-      to=point(s+8.5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck)
+      to=point(s+8.5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck-(still?0:.34*p.drag*speed))
       roll=still?0:-curve*2.9-p.lean*.072
     }else{
       const high=opts.camera==='High chase',still=opts.calm
@@ -165,7 +170,7 @@ export function view(canvas){
           Math.min(rate,1)*p.v*cam.projectionMatrix.elements[5]/(2*focus.depth*210))
       }
     }
-    capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare)
+    capture(scene,cam,time,opts.calm||trackside?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost,trackside?focus:null,prepare,quality,helmet,fall||menu||trackside?null:mode+opts.camera)
     return surface
   }
 }

@@ -113,6 +113,20 @@ function crossing(n){
   return shape
 }
 export const spruce=crossing(3),grass=crossing(2),brush=crossing(3)
+export const breeze={value:0}
+function sway(shader,strength){
+  shader.uniforms.windTime=breeze
+  shader.uniforms.flex={value:strength}
+  shader.vertexShader='uniform float windTime,flex;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    vec2 root=instanceMatrix[3].xz;
+    float phase=dot(root,vec2(.28,.17))-windTime*1.65;
+    float wind=sin(phase)+.42*sin(phase*2.7+uv.y+windTime*.8);
+    vec3 gust=vec3(.88,0.,.48)*wind*flex*uv.y*uv.y;
+    transformed.x+=dot(normalize(instanceMatrix[0].xyz),gust);
+    transformed.z+=dot(normalize(instanceMatrix[2].xyz),gust);
+  `)
+}
 const cache=new Map()
 export function foliage(shape,winter){
   const key=shape===grass?'grass':shape===brush?'brush'+winter:winter?'frost':'pine'
@@ -122,7 +136,13 @@ export function foliage(shape,winter){
       emissive:0x151a1b,emissiveMap:map})
     // The crossed cards approximate a volume. Both faces share its upward
     // normal, so they don't flash dark as the rider goes past.
+    const flex=shape===grass?.104:shape===brush?.061:winter?.023:.035
+    if(shape===spruce){
+      leaves.windShadow=new T.MeshDepthMaterial({map,alphaTest:.39,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
+      leaves.windShadow.onBeforeCompile=shader=>sway(shader,flex)
+    }
     leaves.onBeforeCompile=shader=>{
+      sway(shader,flex)
       shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
         '#include <normal_fragment_begin>\nif (!gl_FrontFacing) normal = -normal;')
     }

@@ -71,6 +71,8 @@ Brush the verge and you'll scrub speed. Leave the road at speed or with a hard s
 
 Slide a thumb between the steering arrows to ease into a turn while your other thumb controls speed. Compatible gamepads provide short pulses for boosts, truck slides, passes and crashes. Turn controller vibration off in Settings. Reduced motion also disables vibration.
 
+Settings → Graphics cycles through Low, Medium, High and Ultra. Low caps resolution and skips ambient occlusion and camera motion blur. Medium adds contact shading and directional blur. High and Ultra sample reflected colour from nearby surfaces, with denser shading and higher resolution on Ultra. Touch devices default to Medium and desktops to High. Reduced motion keeps the foliage still and disables camera smear and skew.
+
 The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls for tuck and drag.
 
 Every track has three cumulative splits and a separate local top ten. The comparison uses the best time for your selected track. Records and unlocks stay in this browser and are lost if site data is cleared. When storage is unavailable they last only until reload.

@@ -19,7 +19,8 @@ const save=(k,v)=>{try{localStorage.setItem('rolling.'+k,JSON.stringify(v));retu
 const sound=new RoadSound()
 const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',boost:'ShiftLeft',retry:'KeyR',camera:'KeyC',ghost:'KeyG'}
 const cameras=['Helmet','Low chase','High chase']
-const opts={calm:matchMedia('(prefers-reduced-motion: reduce)').matches,rider:riders[0],
+const graphics=['Low','Medium','High','Ultra']
+const opts={quality:matchMedia('(pointer:coarse)').matches?1:2,calm:matchMedia('(prefers-reduced-motion: reduce)').matches,rider:riders[0],
   ghost:false,toggle:false,mute:false,rumble:true,...read('options')}
 if(!riders.includes(opts.rider))opts.rider=riders[0]
 opts.keys={...defaults,...opts.keys}
@@ -296,11 +297,20 @@ function settings(){
   if(mode==='ride')transition('pause')
   dialog('Settings',
     '<button id="viewpoint" class="row" style="width:100%">Camera <span>'+opts.camera+' ↻</span></button>'+
+    '<button id="detail" class="row" style="width:100%">Graphics <span></span></button>'+
     [['ghost','Race personal ghost'],['calm','Reduced motion'],['rumble','Controller vibration'],['toggle','Toggle tuck and drag']].map(([k,label])=>
       '<label class="row">'+label+'<input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'></label>').join('')+
     '<p>Choose an action to change its key.</p>'+
     Object.keys(defaults).map(k=>'<button class="row" style="width:100%" data-bind="'+k+'">'+k+'<kbd>'+key(k)+'</kbd></button>').join(''),
     [['Done',back,'primary'],['Reset keys',()=>{opts.keys={...defaults};save('options',opts);settings()}]],back)
+  const detail=$('detail')
+  const label=()=>detail.querySelector('span').textContent=graphics[opts.quality]+' ↻'
+  label()
+  detail.onclick=()=>{
+    opts.quality=(opts.quality+1)%graphics.length
+    save('options',opts)
+    label()
+  }
   $('viewpoint').onclick=()=>{
     cycleCamera()
     $('viewpoint').querySelector('span').textContent=opts.camera+' ↻'

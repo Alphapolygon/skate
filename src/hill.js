@@ -106,6 +106,7 @@ function batch(parent){
       const mesh=new T.InstancedMesh(shape,material,list.length)
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
       mesh.castShadow=shape!==fixture && shape!==grass && shape!==brush
+      if(material.windShadow)mesh.customDepthMaterial=material.windShadow
       mesh.receiveShadow=true
       parent.add(mesh)
     }
@@ -152,7 +153,7 @@ function asphalt(){
   return map
 }
 function ribbon(parent,start,end,left,right,material,height=0,terrain=false){
-  const pos=[],uv=[],colors=[],indices=[]
+  const pos=[],uv=[],colors=[],indices=[],corners=[]
   for(let i=start;i<=end;i++){
     for(const x of [left,right]){
       const [a,b,c]=point(i,x,height)
@@ -164,12 +165,14 @@ function ribbon(parent,start,end,left,right,material,height=0,terrain=false){
         colors.push(col.r,col.g,col.b)
       } else pos.push(a,b,c)
       uv.push(x/6+.5,i/6)
+      if(material.normalMap)corners.push(T.MathUtils.clamp(bend(i+6).curve*32,-1,1))
       if(i>start && x===right) indices.push(n-3,n-2,n,n-3,n,n-1)
     }
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  if(corners.length)geo.setAttribute('corner',new T.Float32BufferAttribute(corners,1))
   if(terrain) geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.setIndex(indices)
   geo.computeVertexNormals()
@@ -196,7 +199,6 @@ function terrain(scene,shadow){
   const season=seasons[course.index],greens=season.field
   const ridge=course.index===1,winter=course.index===2,hollow=course.index===3
   const road=pavement(asphalt(),ridge,shadow)
-  const line=new T.MeshLambertMaterial({color:0xfff8d8})
   const grit=road.map.clone()
   grit.repeat.set(2,2)
   grit.colorSpace=T.NoColorSpace
@@ -212,7 +214,6 @@ function terrain(scene,shadow){
     ribbon(group,start,end,-3,3,road)
     for(const side of [-1,1]){
       const strip=(a,b,m,y,t)=>ribbon(group,start,end,side<0?-b:a,side<0?-a:b,m,y,t)
-      strip(2.78,2.85,line,.009)
       strip(3,3.32,ground,0,['#ac9263','#ad915d','#967c50'])
       strip(3.32,4.7,ground,0,greens)
       strip(4.7,9,ground,0,greens)
@@ -363,6 +364,7 @@ export function hill(scene,hdr,scuffs){
         else if(obj.isMesh){
           resources.add(obj.geometry)
           resources.add(obj.material)
+          if(obj.material.normalMap)resources.add(obj.material.normalMap)
           if(obj.material.map)resources.add(obj.material.map)
         }
       })
@@ -479,6 +481,8 @@ export function hill(scene,hdr,scuffs){
       const f=t*t*(3-2*t)
       const colors=[scene.background,air.color,ambient.color,ambient.groundColor,sun.color]
       colors.forEach((c,j)=>c.set(a[j]).lerp(new T.Color(b[j]),f))
+      const ground=[0x86a456,0xe38751,0xb3d9f4,0x896148][course.index]
+      ambient.groundColor.lerp(new T.Color(ground),.32*(1-a[7]))
       ambient.intensity=mix(a[5],b[5],f)
       sun.intensity=mix(a[6],b[6],f)
       lamps=mix(a[7],b[7],f)

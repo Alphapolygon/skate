@@ -11,15 +11,17 @@ const vertexShader=`
 // surface. The light's shadow projection already includes cutout pine boughs,
 // moving cars and the rider, including casters outside the camera frustum.
 export function shafts(film,perspective,compact){
-  const grid=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+  const grid=new T.WebGLRenderTarget(1,1,{depthBuffer:false,count:2})
   const stepCount=compact?18:36
-  const uniforms={depthMap:{value:film.depthTexture},shadowMapSun:{value:null},
+  const uniforms={source:{value:film.texture},quality:{value:2},depthMap:{value:film.depthTexture},shadowMapSun:{value:null},
     toShadow:{value:new T.Matrix4()},toVehicle:{value:new T.Matrix4()},lamps:{value:new T.Vector4()},perspective,daylight:{value:0}}
   const material=new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,vertexShader,
     fragmentShader:`
       #include <packing>
-      uniform sampler2D depthMap,shadowMapSun;
+      uniform sampler2D depthMap,shadowMapSun,source;
+      uniform int quality;
+      layout(location=1) out vec4 bounce;
       uniform vec4 perspective;
       uniform mat4 toShadow,toVehicle;
       uniform vec4 lamps;
@@ -36,25 +38,37 @@ export function shafts(film,perspective,compact){
         return abs(a.z)<abs(b.z)?a:b;
       }
       float occlusion(vec3 p,float jitter){
-        if(-p.z>29.)return 0.;
+        bounce=vec4(0.);
+        if(-p.z>38.||quality==0)return 0.;
         vec2 pixel=1./vec2(textureSize(depthMap,0));
         vec3 dx=tangentAt(p,vec2(pixel.x,0.));
         vec3 dy=tangentAt(p,vec2(0.,pixel.y));
         vec3 normal=normalize(cross(dx,dy));
-        float r=clamp(-p.z*.14,.16,1.15);
+        float r=clamp(-p.z*.19,.23,1.42);
         vec2 uvRadius=.5*r*perspective.xy/(-p.z);
         vec2 dir=vec2(cos(jitter*6.283),sin(jitter*6.283));
         float sum=0.;
-        const int count=${compact?6:12};
+        // Reuse the hemisphere samples for single-bounce diffuse colour.
+        // Bound energy from lamps and the sun, and reject sky / hidden taps.
+        vec3 transfer=vec3(0.);
+        int count=quality==3?18:(quality==2?12:6);
         for(int i=0;i<count;i++){
           float f=(float(i)+.63)/float(count);
-          vec3 delta=eyeAt(coord+uvRadius*dir*f)-p;
+          vec2 uv=coord+uvRadius*dir*f*(.32+.68*f);
+          vec3 delta=eyeAt(uv)-p;
           float d2=dot(delta,delta)+.000001;
           float above=max(0.,(dot(delta,normal)-.004)*inversesqrt(d2)-.075);
-          sum+=above*max(0.,1.-d2/(r*r));
+          float w=above*max(0.,1.-d2/(r*r));
+          sum+=w;
+          if(quality>=2 && w>.001){
+            vec3 c=textureLod(source,uv,0.).rgb;
+            transfer+=w*c/(vec3(1.)+c*.8);
+          }
           dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
         }
-        return min(.58,sum*(2.9/float(count)))*(1.-smoothstep(17.,29.,-p.z));
+        float gain=(1.-smoothstep(21.,38.,-p.z))/float(count);
+        bounce=vec4(transfer*gain*7.,1.);
+        return min(.64,sum*3.25*gain);
       }
       // March only the visible slice of the paired headlight cones. Their
       // local frame includes body pitch, wheelbase and banking on bends.
@@ -111,8 +125,9 @@ export function shafts(film,perspective,compact){
         gl_FragColor=vec4(max(0.,light-.14*weight)/float(steps),z,car,ao);
       }`
   })
-  const downsample=compact?4:3
-  return {material,grid,setup(size,camera,shadow,daylight,vehicle,night){
+  const scales=[5,4,compact?3:2.5,2]
+  return {material,grid,setup(size,camera,shadow,daylight,vehicle,night,quality){
+    uniforms.quality.value=quality
     uniforms.lamps.value.w=0
     if(vehicle){
       const {car,body,gap}=vehicle
@@ -121,6 +136,7 @@ export function shafts(film,perspective,compact){
         night*(1-T.MathUtils.smoothstep(Math.abs(gap),21,33)))
     }
     uniforms.daylight.value=daylight
+    const downsample=scales[quality]
     grid.setSize(Math.ceil(size.x/downsample),Math.ceil(size.y/downsample))
     uniforms.shadowMapSun.value=shadow.map.texture
     uniforms.toShadow.value.multiplyMatrices(shadow.matrix,camera.matrixWorld)
@@ -130,7 +146,7 @@ export function shafts(film,perspective,compact){
 // Read the low-resolution scattering field with a depth-aware filter. Near
 // silhouettes must stay solid even if the next pixel sees open sky.
 export const scatterGLSL=`
-  uniform sampler2D beams;
+  uniform sampler2D beams,bounceMap;
   uniform float daylight;
   uniform vec2 beamPixel;
   float phaseHG(float mu,float g){
@@ -140,6 +156,7 @@ export const scatterGLSL=`
   vec3 lightField(vec2 uv,vec3 eye,vec3 base){
     float reach=min(length(eye),44.)/44.;
     vec2 totals=vec2(0.);
+    vec3 fill=vec3(0.);
     float norm=0.,ao=0.,weight=0.;
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
       vec2 offset=vec2(float(x),float(y));
@@ -148,6 +165,7 @@ export const scatterGLSL=`
       float spatial=1./(1.+dot(offset,offset));
       float a=spatial*(1.-smoothstep(.002,.007+.065*reach,dz));
       ao+=a*field.a;
+      if(x==0||y==0)fill+=a*textureLod(bounceMap,uv+offset*beamPixel,0.).rgb;
       weight+=a;
       float w=spatial*(1.-smoothstep(.025,.16,dz));
       // Behind the scattering volume, sky and distant foliage share
@@ -157,6 +175,7 @@ export const scatterGLSL=`
       norm+=w;
     }
     base*=1.-ao/max(.35,weight);
+    base+=fill*min(vec3(.45),sqrt(max(base,0.))+.026)*.54/max(.5,weight);
     base+=vec3(.34,.284,.196)*totals.y/max(.16,norm);
     if(daylight<=0. || -eye.z<.85)return base;
     float mu=dot(normalize(viewToWorld*eye),sunDir);
@@ -208,7 +227,7 @@ export function lightMeter(film,hdr,solar){
         float target=clamp(.48-.38*(sum/weight+2.87),0.,1.);
         vec2 history=texture2D(previous,vec2(.5)).rg;
         float old=history.r;
-        float rate=target<old?5.5:2.1;
+        float rate=target<old?6.6:2.55;
         float gain=mix(old,target,1.-exp(-elapsed*rate));
         float disc=visibility();
         // Ease in over several frames, but cover the lens immediately at a cut.

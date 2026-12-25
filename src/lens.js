@@ -58,8 +58,11 @@ export function lens(renderer){
   const rays=shafts(film,perspective,compact)
   const source=new T.Vector3(),solar={value:new T.Vector4()}
   const meter=lightMeter(film,hdr,solar)
+  const previous=new T.Matrix4(),oldView=new T.Matrix4()
+  let previousTime,previousView
   const uniforms={
-    solar,beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},daylight:{value:0},
+    reprojection:{value:new T.Matrix4()},shutter:{value:0},skew:{value:0},rim:{value:0},
+    solar,bounceMap:{value:rays.grid.textures[1]},beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},daylight:{value:0},
     viewToWorld:{value:new T.Matrix3()},airTint:{value:new T.Color()},sunTint:{value:new T.Color()},
     sunDir:{value:new T.Vector3()},density:{value:0},farClip:{value:0},
     bloom:{value:bloom.texture},depthMap:{value:film.depthTexture},perspective,rush:{value:0},boost:{value:0},frame:{value:film.texture},resolution:{value:size},speed:{value:0},
@@ -125,6 +128,8 @@ export function lens(renderer){
         }
         return result;
       }
+      uniform mat4 reprojection;
+      uniform float shutter,skew,rim;
       uniform float speed, adapt, seed, night, rush, boost;
       uniform mat3 viewToWorld;
       uniform vec3 airTint,sunTint,sunDir;
@@ -147,6 +152,13 @@ export function lens(renderer){
         float ghost=1.-smoothstep(.043,.082,ring);
         float glint=1.-smoothstep(.009,.027,length(p+axis*.32));
         veil+=adapt*(vec3(.008,.025,.02)*ghost+vec3(.038,.024,.009)*glint);
+        // Dust stays fixed to the protective glass, visible only in glare.
+        vec2 cell=p*37.;
+        vec2 id=floor(cell);
+        float h=fract(52.982*fract(dot(id,vec2(.06711,.005837))));
+        vec2 spot=fract(cell)-.25-.5*fract(h*vec2(23.,17.));
+        float grit=(1.-smoothstep(.015,.2,length(spot)))*smoothstep(.84,1.,h);
+        veil+=sunTint*.105*grit*exp(-4.2*r);
         return veil*power;
       }
       // Integrate an exponentially thinning layer along the sightline.
@@ -175,11 +187,20 @@ export function lens(renderer){
         vec2 d=coord*2.-1.;
         float edge=dot(d,d)*.5;
         vec2 uv=coord-d*edge*.009;
+        uv.x+=skew*d.y;
+        vec3 eye=vec3((uv*2.-1.)/perspective.xy,-1.)*distanceAt(uv);
         // Very short radial streaks and a sub-pixel color fringe at the edge.
         // A short air wake travels down the side that cleared the vehicle.
         float flank=smoothstep(.04,1.,d.x*sign(rush));
         float wake=flank*abs(rush);
-        vec2 streak=d*edge*(speed*.009+wake*.082+boost*.066);
+        vec2 streak=d*edge*(wake*.082+boost*.066);
+        if(shutter>0.){
+          // Reproject the surface into the preceding lens, including roll.
+          vec4 old=reprojection*vec4(eye,1.);
+          vec2 vel=(uv-.5-.5*old.xy/max(.05,old.w))*shutter;
+          vel*=min(1.,.017/max(.0001,length(vel)));
+          streak+=vel*smoothstep(.03,.67,edge)*(.58+.42*speed);
+        }else streak+=d*edge*speed*.006;
         vec2 shift=d*edge*(.85+wake*7.+boost*3.)/resolution;
         vec4 sample0=texture2D(frame,uv);
         vec3 col=sample0.rgb*.44;
@@ -187,7 +208,6 @@ export function lens(renderer){
         col+=texture2D(frame,uv-streak*.76).rgb*.18;
         col+=texture2D(frame,uv-streak).rgb*.15;
         col.rb+=.38*(vec2(texture2D(frame,uv+shift).r,texture2D(frame,uv-shift).b)-texture2D(frame,uv).rb);
-        vec3 eye=vec3((uv*2.-1.)/perspective.xy,-1.)*distanceAt(uv);
         col=puddle(eye,col,1.-sample0.a);
         vec2 stride=vec2(6.)/resolution;
         vec3 glow=texture2D(bloom,uv).rgb*.32;
@@ -207,6 +227,10 @@ export function lens(renderer){
           col+=boost*vec3(.75,1.,.51)*(.05+.35*threads)*smoothstep(.3,1.,edge);
           col+=wake*vec3(.69,.88,1.)*(.105+.60*threads)*smoothstep(.15,.95,edge);
         }
+        if(rim>0.){
+          float lip=smoothstep(.95,1.04,-d.y+.27*d.x*d.x-.17);
+          col=mix(col,vec3(.008,.009,.012),lip*.91);
+        }
         if(optics.x>0.){
           // Reserve the thickness of the rider before opening up the
           // disc. A car between camera and subject cannot move this plane.
@@ -223,7 +247,7 @@ export function lens(renderer){
   })
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),shader)
   screen.add(quad)
-  return (scene,cam,t,speed,night,still,rush,boost,focus,prepare)=>{
+  return (scene,cam,t,speed,night,still,rush,boost,focus,prepare,quality=2,helmet=false,view)=>{
     renderer.getDrawingBufferSize(size)
     film.setSize(size.x,size.y)
     const p=cam.projectionMatrix.elements
@@ -240,6 +264,22 @@ export function lens(renderer){
       renderer.setRenderTarget(null)
       return
     }
+    const dt=t-previousTime
+    const moving=view && view===previousView && dt>0 && dt<.1 && !still && quality>0
+    uniforms.rim.value=helmet?1:0
+    uniforms.shutter.value=moving?Math.min(.94,.006/dt):0
+    uniforms.skew.value=0
+    if(moving){
+      uniforms.reprojection.value.multiplyMatrices(previous,cam.matrixWorld)
+      if(helmet){
+        oldView.multiply(cam.matrixWorld)
+        uniforms.skew.value=T.MathUtils.clamp(oldView.elements[8]*.002/dt,-.006,.006)
+      }
+    }
+    previousTime=t
+    previousView=view
+    oldView.copy(cam.matrixWorldInverse)
+    previous.multiplyMatrices(cam.projectionMatrix,oldView)
     const {air,sunDir}=scene.userData
     source.copy(sunDir).transformDirection(cam.matrixWorldInverse)
     if(source.z<-.01 && air.daylight>0){
@@ -258,7 +298,7 @@ export function lens(renderer){
     uniforms.density.value=air.density
     uniforms.farClip.value=cam.far
     uniforms.daylight.value=air.daylight
-    rays.setup(size,cam,air.shadow,air.daylight,scene.userData.headlights,night)
+    rays.setup(size,cam,air.shadow,air.daylight,scene.userData.headlights,night,quality)
     uniforms.beamPixel.value.set(1/rays.grid.width,1/rays.grid.height)
     quad.material=rays.material
     renderer.setRenderTarget(rays.grid)
