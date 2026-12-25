@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {ride,step,length,point} from '../src/ride.js'
-import {record,sample,mounts,shot} from '../src/replay.js'
+import {record,sample,mounts,shot,highlights,jump} from '../src/replay.js'
 
 test('replay keeps the actual pose, clock and exact finish between sample ticks',()=>{
   const r=ride(),frames=[]
@@ -41,6 +41,21 @@ test('crash playback stays at the verge until recovery and can be watched twice'
     assert.equal(sample(frames,r.time).crash,null)
     assert.equal(sample(frames,r.time).p.x,1.15)
   }
+})
+
+test('replay markers prefer truck slides and do not duplicate persistent contact events',()=>{
+  const miss={time:2},slide={time:5}
+  const marks=highlights([
+    {time:0,passes:0},{time:2,passes:0,miss},{time:3,passes:0,miss},
+    {time:5,passes:1,miss:slide},{time:6,passes:1,miss:slide},
+    {time:9,passes:1,miss:slide,crash:{start:9}},
+    {time:9.1,passes:1,miss:slide,crash:{start:9}}
+  ])
+  assert.deepEqual(marks,[{time:2,kind:'Near miss'},{time:5,kind:'Truck slide'},{time:9,kind:'Wipeout'}])
+  assert.equal(jump(marks,0),.75)
+  assert.equal(jump(marks,.75),3.75)
+  assert.equal(jump(marks,8),.75)
+  assert.equal(jump([],3),3)
 })
 
 test('roadside camera stays fixed on the clear side through each pass',()=>{

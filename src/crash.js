@@ -1,21 +1,62 @@
 import * as T from '../vendor/three.module.min.js'
+import {position as carPosition} from './traffic.js'
 import {clamp,dt} from './ride.js'
 
 const vec=(...a)=>new T.Vector3(...a)
 const mid=(a,b)=>a.clone().lerp(b,.5)
+// The crash runs in slow motion for the first .72 seconds, but traffic
+// continues in real time. Convert the ragdoll clock back to the race clock.
+const ageAt=t=>t<.72*.64?t/.64:t+.36*.72
 const restHip=vec(0,.22,-.162)
 
 // Verlet integration in road coordinates. The pelvis, shoulders and helmet
 // form a stiff torso. Limbs have independent momentum and limited joint reach.
-export function tumble(impact){
+export function tumble(impact,run){
+  const vehicle=run?.fleet.find(c=>c.id===impact.vehicle)
+  const gap=vehicle?carPosition(vehicle,{starts:run.starts,time:impact.start})-run.p.s:0
+  const dx=vehicle?impact.origin-vehicle.x:0
+  // A low hit between a truck's wheels leaves a clear channel under it.
+  const inside=vehicle?.lift && Math.abs(dx)<.77 && gap<vehicle.half+.46
+  const away=Math.abs(dx)>.15?Math.sign(dx):-impact.side
+  const nose=vehicle && gap>vehicle.half-.48 && Math.abs(dx)<vehicle.width-.04
+  function deflect(p,radius,age,last){
+    if(!vehicle)return
+    const z=-gap-vehicle.speed*age
+    const edge=vehicle.half+radius+.035
+    if(Math.abs(p.z-z)>=edge)return
+    const limit=vehicle.width+radius+.055
+    if(Math.abs(p.x-vehicle.x)>=limit)return
+    // Resolve the nearest face, transferring the bumper's velocity to
+    // the body. Projecting a deep overlap must never add launch energy.
+    function move(axis,value,velocity){
+      if(last){
+        const speed=(p[axis]-last[axis])/dt
+        const bounce=velocity+.18*(velocity-speed)
+        last[axis]=value-clamp(bounce,-21,21)*dt
+      }
+      p[axis]=value
+    }
+    if(inside){
+      const offset=clamp(p.x-vehicle.x,-.89+radius,.89-radius)
+      if(Math.abs(p.x-vehicle.x-offset)>.0001)move('x',vehicle.x+offset,0)
+      if(p.y+radius>.72)move('y',.72-radius,0)
+      return
+    }
+    const deep=edge-Math.abs(p.z-z)
+    const side=limit-Math.abs(p.x-vehicle.x)
+    if(deep<side && (nose || Math.abs(p.x-vehicle.x)<vehicle.width-.13)){
+      move('z',z+Math.sign(p.z-z||1)*edge,-vehicle.speed*(age<.72?1/.64:1))
+    }else move('x',vehicle.x+away*limit,away*.9)
+  }
   const nodes=[],links=[]
-  const side=impact.side
+  const side=-away
   const speed=clamp(impact.v,5,14)
   const car=impact.vehicle!=null
-  const kick=(car?4:1.5)+impact.lateral*.22
+  const kick=(inside ? .65 : car ? 5.2 : 1.5)+impact.lateral*.22
+  const impulse=nose ? Math.max(5,-vehicle.speed/.64+1) : car ? 5 : -speed*.84
   function node(x,y,z,radius,mass,extra=0){
     const p=vec((impact.origin??side*3.06)+x,y,z)
-    const velocity=vec(-side*kick+x*2,3.8+z*4.8+side*x*5+extra,(car?5:-speed*.84)-y*4+side*x*2)
+    const velocity=vec(-side*kick+x*2,3.8+z*4.8+side*x*5+extra,impulse-y*4+side*x*2)
     const n={p,last:p.clone().addScaledVector(velocity,-dt),radius,weight:1/mass}
     nodes.push(n)
     return n
@@ -66,6 +107,7 @@ export function tumble(impact){
       }
       for(const n of nodes){
         const {p,last,radius}=n
+        if(vehicle)deflect(p,radius,ageAt((tick+1)*dt),last)
         // Bounce off the bank, then skid on the tarmac.
         if(Math.abs(p.x)>3.36-radius){
           const dx=p.x-last.x
@@ -80,6 +122,16 @@ export function tumble(impact){
           last.z+=(p.z-last.z)*.085
         }
       }
+    }
+    // Prevent large corrections between a moving bumper and a joint
+    // constraint from feeding energy back into the next Verlet step.
+    if(vehicle)for(const {p,last} of nodes){
+      vel.subVectors(p,last)
+      vel.x=clamp(vel.x,-9*dt,9*dt)
+      vel.y=clamp(vel.y,-10*dt,6.1*dt)
+      vel.z=clamp(vel.z,-12*dt,(tick*dt<.46?21:13.6)*dt)
+      if(tick>36)vel.z*=.992
+      last.copy(p).sub(vel)
     }
     tick++
   }
@@ -107,6 +159,8 @@ export function tumble(impact){
     const height=4*spin*(1-spin)*1.12+.18*Math.abs(Math.sin(t*13))*Math.max(0,1-t/1.6)
     const boardPosition=vec(car?clamp(impact.origin-side*3.2*t,-3.1,3.1):side*(2.85-5*(1-Math.exp(-2.2*t))),
       height,(car?6:-speed*1.08)*(1-Math.exp(-1.53*t)))
-    return {hip,position,rotation,joints,boardRotation,boardPosition}
+    if(nose)boardPosition.z=Math.max(6,impulse*.65)*(1-Math.exp(-1.53*t))
+    if(vehicle)deflect(boardPosition,.25,age)
+    return {hip,position,rotation,joints,boardRotation,boardPosition,side}
   }
 }

@@ -3,7 +3,7 @@ import {mix,point,clamp} from './ride.js'
 // Copy at 30 Hz, keeping sub-frame timestamps for impacts, recoveries and finish.
 export function record(frames,r,hour,event){
   if(r.tick%4 && !event && frames.at(-1)?.starts===r.starts)return
-  frames.push({time:r.time,p:{...r.p},off:r.off,fleet:r.fleet,starts:r.starts,miss:r.miss,hour,crash:r.crash?{...r.crash}:null})
+  frames.push({time:r.time,p:{...r.p},passes:r.passes,off:r.off,fleet:r.fleet,starts:r.starts,miss:r.miss,hour,crash:r.crash?{...r.crash}:null})
 }
 
 export function sample(frames,t){
@@ -21,6 +21,32 @@ export function sample(frames,t){
   const f=(t-a.time)/(b.time-a.time),p={}
   for(const k in a.p)p[k]=mix(a.p[k],b.p[k],f)
   return {time:t,p,off:mix(a.off,b.off,f),fleet:a.fleet,starts:a.starts,miss:a.miss,hour:a.hour,crash:null}
+}
+
+// Mark the first frame of an impact or the clean exit of a pass.
+// Sliding under a truck can be a near miss too. Keep just one marker.
+export function highlights(frames){
+  const marks=[]
+  let passes=0,crash,miss
+  for(const frame of frames){
+    const {time}=frame
+    if(frame.crash && frame.crash.start!==crash)
+      marks.push({time:frame.crash.start,kind:'Wipeout'})
+    else if(frame.passes>passes)marks.push({time,kind:'Truck slide'})
+    else if(frame.miss && frame.miss.time!==miss)
+      marks.push({time:frame.miss.time,kind:'Near miss'})
+    passes=frame.passes
+    crash=frame.crash?.start
+    miss=frame.miss?.time
+  }
+  return marks
+}
+
+// Jump back far enough to see the approach, or advance to the next pass.
+export function jump(marks,time){
+  if(!marks.length)return time
+  const start=m=>Math.max(0,m.time-1.25)
+  return start(marks.find(m=>start(m)>time+.08)??marks[0])
 }
 
 // Choose the verge once per pass so a rider on the outside line cannot

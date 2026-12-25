@@ -40,11 +40,12 @@ export function view(canvas){
     const p=r.p,s=p.s
     const nearby=traffic.place(r)
     if(impact?.start!==r.crash?.start || (r.crash && r.crash.age<impact.age)){
-      simulateFall=r.crash?tumble(r.crash):null
+      simulateFall=r.crash?tumble(r.crash,r):null
     }
     impact=r.crash
     const fall=impact?simulateFall(impact.age):null
-    const helmet=mode!=='replay' && !menu && !fall && opts.camera==='Helmet'
+    const trackside=mode==='replay' && opts.camera==='Trackside'
+    const helmet=!menu && !fall && opts.camera==='Helmet'
     const player=opts.rider==='Kit'?kit:pip
     pip.pose(player===pip?p:null,time,fall)
     kit.pose(player===kit?p:null,time,fall)
@@ -62,14 +63,14 @@ export function view(canvas){
     }else if(fall){
       const {hip}=fall, focus=s-hip.z, t=impact.age
       const kick=opts.calm?0:Math.exp(-4*t)
-      const side=impact.side
+      const side=fall.side
       cam.fov=(vertical?83:59)+kick*12
       from=impact.vehicle==null?point(focus-3.1,-side*1.15,1.48+kick*.43):
         point(focus-4.1,-side*2.52,2.38+kick*.43)
       to=point(focus,hip.x*.78,.47+hip.y*.53)
       roll=side*(kick*.18+(opts.calm?0:.045*Math.sin(t*2.7)))
       lamp.position.fromArray(point(focus-1,0,3))
-    }else if(mode==='replay'){
+    }else if(trackside){
       const cut=shot(p,vertical,opts.calm,verges)
       cam.fov=cut.fov
       from=cut.from
@@ -100,14 +101,14 @@ export function view(canvas){
       // on approach and leave it low until the rear axle clears the lens.
       const {car,gap}=nearby
       if(car.lift && Math.abs(p.x-car.x)<1.76){
-        const blend=mode==='replay'?1:
+        const blend=trackside?1:
           (1-T.MathUtils.smoothstep(Math.abs(gap+2),6,17))*
           (1-T.MathUtils.smoothstep(Math.abs(p.x-car.x),.74,1.76))
         const low=point(s-2.85,car.x,.56),aim=point(s+1,p.x,.36)
         from=from.map((q,i)=>mix(q,low[i],blend))
         to=to.map((q,i)=>mix(q,aim[i],blend))
         cam.fov=mix(cam.fov,vertical?82:59,blend)
-      }else if(mode==='replay' && Math.abs(gap)<car.half+7){
+      }else if(trackside && Math.abs(gap)<car.half+7){
         const side=car.lift?Math.sign(p.x):-Math.sign(car.x)
         from=point(s-3.4,side*2.65,1.43)
         to=point(s,p.x,.45)
@@ -123,7 +124,7 @@ export function view(canvas){
       roll+=rush*.028*Math.cos(age*26)
     }
     const boost=opts.calm||fall||menu?0:p.boost||0
-    if(mode!=='replay')cam.fov+=boost*6
+    if(!trackside)cam.fov+=boost*6
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
@@ -131,7 +132,7 @@ export function view(canvas){
     traffic.lights(cam,light)
     lamp.intensity=light*15
     if(effects.parent!==player.base)player.base.add(effects)
-    animate(p,time,r.off,!fall && !opts.calm && mode==='ride')
+    animate(p,time,r.off,!fall && !opts.calm && (mode==='ride'||mode==='replay' && !trackside))
     scatter(s,opts.calm || impact?.vehicle!=null?null:impact)
     tracks(player.contacts,r.time,cam,!menu && !opts.calm,light)
     capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost)

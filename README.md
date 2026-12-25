@@ -19,7 +19,14 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Cycle helmet, low chase and high chase cameras | C | X |
 | Restart run | R | Y |
 | Pause | Esc | Start |
+| Pause or resume replay | Space | Y |
+| Cycle replay cameras | C | X |
+| Replay at 1×, ½×, ¼× or 2× | V | RB |
+| Jump to next replay highlight | J | LB |
+| Seek three seconds | ← / → | D-pad |
 | Skip replay | Esc | A or B |
+
+During a replay, scrub the timeline to review a turn. Cyan diamonds mark near misses and truck slides. Orange diamonds mark crashes. **Highlight** jumps to the approach. Replay cameras start at trackside and cycle through the helmet and two chase views without changing your riding camera.
 
 ## Rush
 

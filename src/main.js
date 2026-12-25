@@ -3,6 +3,7 @@ import {rankings} from './scores.js'
 import {compatible,rebuild,crossing} from './personal.js'
 import {raceRide,encode,advance,limit,pack,version} from './run.js'
 import {course,selectTrack,ride,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
+import {transport} from './transport.js'
 import {record,sample,mounts} from './replay.js'
 import {view} from './view.js'
 import {RoadSound} from './audio.js'
@@ -54,6 +55,8 @@ const preferred=read('track')
 if(Number.isInteger(preferred) && preferred>=0 && preferred<=unlocked())selectTrack(preferred)
 let mode='menu',r=ride(),time=0,last=0,acc=0,notice='',expiry=0
 let frames=[],playhead=0,playingCrash,playingMiss,verges
+let seeking=false
+const controls=transport({cameras,format,text,position:()=>playhead,seek:t=>{playhead=t;seeking=true}})
 let closeAction=null,bind=null
 let scores=boards[course.index]
 let hour=0,race,rival,watching=false
@@ -335,6 +338,8 @@ function replay(){
   playhead=0
   playingCrash=playingMiss=null
   verges=mounts(frames)
+  seeking=false
+  controls.start(frames,r.time)
   transition('replay')
   const who=watching?personal().rider:opts.rider
   text('skip',watching?'Title screen »':'Skip to results »')
@@ -342,18 +347,22 @@ function replay(){
 }
 function playback(elapsed){
   if(document.hidden){sound.update(null);return}
-  playhead=Math.min(r.time,playhead+elapsed)
+  const rate=controls.speed
+  const audible=rate>0 && !seeking && !opts.mute
+  if(!seeking)playhead=Math.min(r.time,playhead+elapsed*rate)
+  seeking=false
   const pose=sample(frames,playhead)
   const crash=pose.crash?.start
-  if(crash!=null && crash!==playingCrash && !opts.mute)sound.crash()
+  if(crash!=null && crash!==playingCrash && audible)sound.crash()
   playingCrash=crash
-  if(pose.miss && pose.miss!==playingMiss && playhead-pose.miss.time<.25 && !opts.mute)sound.pass(pose.miss)
+  if(pose.miss && pose.miss!==playingMiss && playhead-pose.miss.time<.25 && audible)sound.pass(pose.miss)
   playingMiss=pose.miss
-  sound.update(opts.mute||pose.crash?null:pose)
-  text('replayTime',format(playhead)+'   ·   '+Math.round((pose.crash?.v??pose.p.v)*3.6)+' KM/H')
-  $('played').style.width=100*playhead/r.time+'%'
-  draw({mode,r:pose,time:playhead,opts:watching?{...opts,rider:personal().rider}:opts,hour:pose.hour,verges})
-  if(playhead>=r.time)results()
+  sound.update(!audible||pose.crash?null:pose)
+  controls.update(playhead,pose.crash?.v??pose.p.v)
+  const camera=controls.camera
+  const options={...opts,camera,rider:watching?personal().rider:opts.rider}
+  draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges})
+  if(playhead>=r.time && rate>0)results()
 }
 function results(){
   if(watching){home();return}
@@ -414,6 +423,7 @@ window.addEventListener('keydown',e=>{
     settings();return
   }
   if(e.code==='Escape' && !e.repeat){escape();return}
+  if(mode==='replay'){controls.key(e);return}
   if(mode==='menu' && $('screen').hidden && action(e.code)==='ghost' && !e.repeat && personal()){ghostMenu();return}
   if(mode==='menu' && $('screen').hidden && e.code==='KeyQ' && !e.repeat){chooseMode(!rush);return}
   if(mode==='menu' && $('screen').hidden && e.code==='KeyT'){trackList();return}
@@ -447,7 +457,10 @@ function poll(){
     if(down && !gamepad[k]){
       if(k==='pause'||k==='back')escape()
       else if(mode==='ride')press(k)
-      else if(mode==='replay'){if(k==='wave')results()}
+      else if(mode==='replay'){
+        if(k==='wave')results()
+        else controls.change(({camera:'lens',boost:'rate',ghost:'highlight',retry:'play',prev:'back',next:'forward'})[k])
+      }
       else if(mode==='menu' && $('screen').hidden && k==='ghost')ghostMenu()
       else if(mode==='menu' && $('screen').hidden && k==='boost')chooseMode(!rush)
       else if(mode==='menu' && $('screen').hidden && k==='camera')trackList()
