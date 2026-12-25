@@ -24,6 +24,10 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 
 Choose **Rush** to bank speed for the next straight. Tap boost to spend one of three cells and reach up to 149 km/h. A clean close pass earns a cell, a slide under a truck earns one and a half, and chaining passes within five seconds adds a bonus. Dragging into a tight corner at speed also builds charge. Braking cuts a burst and crashing empties the meter. Both modes unlock tracks and keep separate times.
 
+## Leaderboards
+
+On GitHub Pages, choose **Post run** after finishing to submit three initials and a verified replay. **World**, **Country** and **Device** each have weekly and all-time boards for fastest descents and most near misses. Posting is optional. [Score service and privacy details](CLOUDFLARE.md).
+
 ## Tracks
 
 Open **Tracks** on the title screen. Finishing a course for the first time unlocks the next one, even if you crash. Your time is saved before the replay starts. The results screen lets you start a newly unlocked course immediately. Existing Mill Road times count for the first unlock.

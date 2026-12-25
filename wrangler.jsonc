@@ -1,0 +1,25 @@
+{
+  "name": "keep-rolling-scores",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": true,
+  "vars": {
+    "GAME_ORIGIN": "https://alphapolygon.github.io"
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "keep-rolling-scores",
+    "database_id": "c3159b12-0985-4921-aebc-d627a678d501"
+  }],
+  "durable_objects": {
+    "bindings": [{"name": "VERIFIER", "class_name": "RunVerifier"}]
+  },
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["RunVerifier"]}],
+  "ratelimits": [
+    { "name": "RUN_LIMIT", "namespace_id": "61823", "simple": { "limit": 15, "period": 60 } },
+    { "name": "POST_LIMIT", "namespace_id": "61821", "simple": { "limit": 12, "period": 60 } },
+    { "name": "READ_LIMIT", "namespace_id": "61822", "simple": { "limit": 90, "period": 60 } }
+  ]
+}
+
+

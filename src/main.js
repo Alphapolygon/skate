@@ -1,5 +1,7 @@
 import {tracks,unlockedThrough} from './tracks.js'
-import {course,selectTrack,ride,step,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
+import {rankings} from './scores.js'
+import {raceRide,encode,advance,limit} from './run.js'
+import {course,selectTrack,ride,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
 import {record,sample,mounts} from './replay.js'
 import {view} from './view.js'
 import {RoadSound} from './audio.js'
@@ -26,9 +28,22 @@ const format=t=>{
   const cs=Math.round(t*100)
   return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')
 }
+const ranks=rankings({read,save,dialog,back,format})
+let words=[],dialogController,waveTap=false
 const raceKey=(t,rush)=>t.key+(rush?'.rush':'')
 const loadTimes=rush=>tracks.map(t=>rankTimes([read(raceKey(t,rush))].flat()))
 const trials=loadTimes(false),rushes=loadTimes(true)
+// Preserve the existing top ten for PBs and unlocks. A separate recent
+// history keeps slower runs eligible for weekly and near-miss boards.
+const history=new Map()
+function recent(){
+  const key=raceKey(course,rush)+'.history'
+  if(!history.has(key)){
+    const entries=[read(key)].flat().filter(a=>rankTimes([a]).length)
+    history.set(key,entries.slice(0,200))
+  }
+  return history.get(key)
+}
 let rush=read('rush')===true
 let boards=rush?rushes:trials
 const discipline=()=>rush?'Rush':'Time trial'
@@ -65,7 +80,8 @@ function preview(){
   $('rush').setAttribute('aria-pressed',rush)
   $('rider').classList.toggle('kit',opts.rider==='Kit')
   $('rider').querySelector('b').textContent=opts.rider
-  $('scores').querySelector('span').textContent=scores.length?'Best  '+format(scores[0].time):'Local times'
+  $('scores').querySelector('span').textContent=scores.length?'Best  '+format(scores[0].time):'Leaderboards'
+  $('scores').setAttribute('aria-label','Leaderboards'+(scores.length?' · Best '+format(scores[0].time):''))
 }
 const held=new Set(),latched={tuck:false,drag:false}
 let gamepad={},analog=0,boostTap=false
@@ -84,10 +100,11 @@ function notify(msg,duration=2){
 }
 function resetInput(){
   held.clear()
-  boostTap=false
+  boostTap=waveTap=false
   latched.tuck=latched.drag=false
 }
 function transition(next){
+  dialogController?.abort()
   mode=next
   const menu=mode==='menu',running=mode==='ride'
   show('menu',menu);show('footer',menu);show('shade',menu);show('hud',running)
@@ -143,7 +160,10 @@ function go(){
   transition('ride')
 }
 function start(){
-  r=ride(Math.random,rush)
+  const race={track:course.index,rush,seed:crypto.getRandomValues(new Uint32Array(1))[0]}
+  r=raceRide(race)
+  ranks.begin(race)
+  words=[]
   frames=[]
   record(frames,r,hour)
   notice=''
@@ -151,6 +171,8 @@ function start(){
   go()
 }
 function dialog(title,content,actions,close){
+  dialogController?.abort()
+  dialogController=new AbortController()
   resetInput()
   closeAction=close
   bind=null
@@ -168,6 +190,7 @@ function dialog(title,content,actions,close){
   el.scrollTop=0
   const first=el.querySelector('.primary')||el.querySelector('.secondary')
   first?.focus({preventScroll:true})
+  return dialogController.signal
 }
 function back(){
   if(mode==='menu')home()
@@ -177,6 +200,7 @@ function back(){
 function help(){
   dialog('How to play',
     '<p>Finish each track to unlock the next. Both riders handle the same. Each track has three split gates and its own local top ten.</p>'+
+    '<p>Post a run from the results to join World and Country rankings. Device times stay local. Each track and mode has separate boards.</p>'+
     '<p>Dodge SUVs. For a lifted truck, line up between the wheels and hold tuck until clear, or go wide. Brake before tight turns. A crash costs time.</p>'+
     '<p><em>Rush</em> · Tap '+key('boost')+' or RB to spend a cell. Skim a car, slide under a truck or drag through a tight corner to charge. Chain passes within 5 seconds for extra charge. Braking cuts a burst. Crashing empties the meter.</p>'+
     [['Lean',key('left')+' / '+key('right'),'Left stick'],['Tuck · speed up',key('tuck'),'RT'],
@@ -211,11 +235,12 @@ function pause(){
   dialog('Paused','<p>'+Math.round(r.p.s)+' m of '+length.toLocaleString('en-US')+' m  ·  '+format(r.time)+'</p>',
     [['Resume',go,'primary'],['Restart run',start],['How to play',help],['Settings',settings],['Title screen',home]],go)
 }
+function standings(){
+  const records=[...scores,...recent().filter(a=>!scores.some(b=>a.date===b.date && a.time===b.time))]
+  return {course,mode:discipline(),records}
+}
 function leaderboard(){
-  const rows=scores.map((entry,i)=>'<div class="row">'+(i+1)+'　'+entry.rider+
-    '<small>'+new Date(entry.date).toLocaleDateString()+'</small><span>'+format(entry.time)+'</span></div>')
-  dialog('Local times','<p>'+course.name+' · '+discipline()+' · Top 10</p>'+(rows.join('')||'<p>Finish a run to set your first time on this track.</p>'),
-    [['Back',back,'primary']],back)
+  ranks.board(standings())
 }
 function delta(a,b){
   const gap=Math.round(a*100)-Math.round(b*100)
@@ -223,13 +248,19 @@ function delta(a,b){
 }
 function finish(){
   if(mode!=='ride')return
-  const entry={time:r.time,splits:r.splits,rider:opts.rider,date:Date.now()}
+  const entry={time:r.time,splits:r.splits,rider:opts.rider,date:Date.now(),misses:r.misses,falls:r.falls}
+  ranks.finish(r,words)
   r.previous=scores[0]
   scores=rankTimes([...scores,entry])
   r.rank=scores.indexOf(entry)+1
   const before=unlocked()
   boards[course.index]=scores
-  r.stored=save(raceKey(course,rush),scores)
+  const key=raceKey(course,rush)
+  r.stored=save(key,scores)
+  const entries=recent()
+  entries.unshift(entry)
+  if(entries.length>200)entries.length=200
+  save(key+'.history',entries)
   r.unlocked=unlocked()>before?tracks[before+1]:null
   replay()
 }
@@ -271,7 +302,8 @@ function results(){
     (r.falls?'<p>'+r.falls+' wipeout'+(r.falls===1?'':'s')+' · recovery included in your time</p>':'')+
     (r.unlocked?'<p><em>Unlocked · '+r.unlocked.name+'</em></p>':'')+
     (r.stored?'':'<p>Storage unavailable. Times last for this session only.</p>')
-  const actions=[['Run again',start,'primary'],['Watch replay',replay],['Local times',leaderboard],['Choose track',trackList],['Change rider',home]]
+  const actions=[['Run again',start,'primary'],['Watch replay',replay],['Leaderboards',leaderboard],['Choose track',trackList],['Title screen',home]]
+  if(ranks.canPost)actions.splice(1,0,['Post run',()=>ranks.entry(standings()),'post'])
   if(r.unlocked)actions[0][2]='secondary'
   if(r.unlocked)actions.unshift(['Next · '+r.unlocked.name,()=>{chooseTrack(r.unlocked.index);start()},'primary'])
   dialog(heading,'<div class="recap">'+summary+'</div>',actions)
@@ -281,7 +313,7 @@ function press(k){
   held.add(k)
   if(k==='boost')boostTap=true
   if(k==='camera')cycleCamera()
-  if(k==='wave')r.waveEnd=r.time+1
+  if(k==='wave')waveTap=true
   if(k==='retry')start()
   if(opts.toggle && k in latched){
     latched[k]=!latched[k]
@@ -332,6 +364,7 @@ document.querySelectorAll('[data-key]').forEach(b=>{
   b.onlostpointercapture=()=>release(b.dataset.key)
 })
 function poll(){
+  if($('score-check'))return
   const pad=navigator.getGamepads?.().find(Boolean)
   const value=i=>pad?.buttons[i]?.value||0
   const axis=pad?.axes[0]||0
@@ -380,8 +413,10 @@ function simulate(elapsed){
   acc+=elapsed
   while(acc>=dt && mode==='ride'){
     acc-=dt
-    const event=step(r,input)
-    boostTap=false
+    const word=encode({...input,wave:waveTap})
+    if(words.length<limit)words.push(word)
+    const event=advance(r,word)
+    boostTap=waveTap=false
     input.boost=held.has('boost')
     record(frames,r,hour,event)
     if(r.miss?.time===r.time && !opts.mute)sound.pass(r.miss)
