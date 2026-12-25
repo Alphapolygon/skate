@@ -117,7 +117,10 @@ export function pavement(map,dry,shadow){
       .replace('#include <roughnessmap_fragment>',`
         vec2 st=vMapUv*vec2(1.,.107);
         float water=texture2D(pools,st).r*.74+texture2D(pools,st*vec2(1.7,.58)+.23).r*.26;
-        float wet=smoothstep(.492,.551,water+(diffuseColor.g-.21)*.11)*rain;
+        // The centre crown drains first. Keep only the deepest pockets,
+        // mostly along the shoulders, with a damp fringe around the water.
+        float crown=.045*(1.-abs(2.*st.x-1.));
+        float wet=smoothstep(.573,.632,water-crown+(diffuseColor.g-.21)*.11)*rain;
         diffuseColor.rgb*=1.-wet*.76;
         float roughnessFactor=mix(.92,.094,wet);
       `)
