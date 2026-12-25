@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
+import {structures,fixture,bulb,landmarks} from './landmarks.js'
 import {solarPath} from './sun.js'
 import {atmosphere,pavement} from './weather.js'
 import {spruce,grass,brush,foliage,seasons} from './woods.js'
@@ -76,11 +77,11 @@ function batch(parent){
   }
   function finish(){
     for(const [shape,list] of groups){
-      const material=shape===crag.geometry?crag.material:
+      const material=shape===fixture?bulb:shape===crag.geometry?crag.material:
         shape===plank?timber:shape===grass||shape===spruce||shape===brush?foliage(shape,course.index===2):mat
       const mesh=new T.InstancedMesh(shape,material,list.length)
       list.forEach(([matrix,col],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,col)})
-      mesh.castShadow=shape!==grass && shape!==brush
+      mesh.castShadow=shape!==fixture && shape!==grass && shape!==brush
       mesh.receiveShadow=true
       parent.add(mesh)
     }
@@ -155,9 +156,17 @@ function ribbon(parent,start,end,left,right,material,height=0,terrain=false){
 function bank(s,x){
   const u=Math.abs(x)
   if(u<3.32)return 0
+  const span=structures[course.index]
+  const depth=span.kind==='mill'?9:span.kind==='ridge'?18:0
+  const gap=T.MathUtils.smoothstep(Math.min(s-span.start,span.end-s),0,17)
   const side=Math.sign(x)
   const rise=.25+.26*Math.cos(s*.053+side*2.7)+.09*Math.sin(s*.42)
-  return Math.min(u-3.32,6)*rise+Math.max(0,u-9)*.08
+  const hillside=Math.min(u-3.32,6)*rise+Math.max(0,u-9)*.08
+  if(span.kind==='tunnel'){
+    const face=T.MathUtils.smoothstep(Math.min(s-span.start,span.end-s),-6,1)
+    return hillside+face*8.4*T.MathUtils.smoothstep(u,4.3,8.8)
+  }
+  return mix(hillside,-depth*T.MathUtils.smoothstep(u,3.32,7.5),depth?gap:0)
 }
 function terrain(scene,shadow){
   const season=seasons[course.index],greens=season.field
@@ -170,11 +179,12 @@ function terrain(scene,shadow){
   grit.needsUpdate=true
   const ground=new T.MeshLambertMaterial({map:grit,vertexColors:true,side:T.DoubleSide})
   const chunks=[]
+  const span=structures[course.index]
   for(let start=-32;start<length+56;start+=32){
     const end=start+32, group=new T.Group()
     chunks.push({start,group})
     scene.add(group)
-    const {put,finish}=batch(group)
+    const {put:insert,finish}=batch(group)
     ribbon(group,start,end,-3,3,road)
     for(const side of [-1,1]){
       const strip=(a,b,m,y,t)=>ribbon(group,start,end,side<0?-b:a,side<0?-a:b,m,y,t)
@@ -184,6 +194,11 @@ function terrain(scene,shadow){
       strip(4.7,9,ground,0,greens)
       strip(9,24,ground,0,greens)
       for(let s=start;s<end;s++){
+        const built=s>=span.start-2 && s<=span.end+2
+        // Keep the random sequence identical in untouched sections.
+        const put=(shape,...args)=>{
+          if(!built || shape===spruce || shape===trunk)insert(shape,...args)
+        }
         const yaw=-bend(s).angle
         const at=(d,h=0,t=s)=>point(t,d*side,bank(t,d*side)+h)
         const fence=(side===1 && s>=-6 && s<48) || (s>50 && Math.sin(s*.048+side*1.6)>.43)
@@ -245,8 +260,10 @@ function terrain(scene,shadow){
           if(s<13 && s>=-2 && side===1 && d<8)continue
           if(j===1 && random()>(hollow?.78:.38))continue
           const t=s+random(),h=(6+random()*12)*(ridge?.65:1),w=h*(.32+random()*.18)
-          put(trunk,at(d,h*.25-.4,t),'#49332b',w*.035,h*.56+1,w*.035,random())
-          put(spruce,at(d,h*.5,t),pick(season.trees),w,h,w,random()*3)
+          const twist=random(),tint=pick(season.trees),angle=random()*3
+          if(built && d<8.5)continue
+          put(trunk,at(d,h*.25-.4,t),'#49332b',w*.035,h*.56+1,w*.035,twist)
+          put(spruce,at(d,h*.5,t),tint,w,h,w,angle)
         }
         if(s%3===0){
           const h=10+random()*13
@@ -273,7 +290,7 @@ export function sign(text,bg,fg){
   const ctx=c.getContext('2d')
   ctx.fillStyle=bg;ctx.fillRect(0,0,512,128)
   ctx.fillStyle=fg;ctx.font='88px Anton';ctx.textAlign='center'
-  ctx.fillText(text,256,102)
+  ctx.fillText(text,256,102,478)
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace
   return new T.MeshBasicMaterial({map,side:T.DoubleSide})
@@ -283,17 +300,17 @@ function markers(scene){
   for(const [i,{s,name}] of [...gates,{s:length,name:'Finish'}].entries()){
     const yaw=-bend(s).angle
     for(const side of [-1,1]){
-      put(box,point(s,side*3.13,1.57),'#ffffee',.15,3.4,.15,yaw)
-      put(box,point(s,side*3.13,2.1),'#d0ff35',.19,1.25,.19,yaw)
+      put(box,point(s,side*3.58,2.14),'#ffffee',.15,4.6,.15,yaw)
+      put(box,point(s,side*3.58,2.6),'#d0ff35',.19,1.25,.19,yaw)
     }
     for(let n=0;n<16;n++)for(let row=0;row<(i===3?3:1);row++){
       if(i===3 || n%2===0)put(box,point(s+row*.36,(n-7.5)*.37,.022),(n+row)%2?'#222938':'#ffffff',.37,.016,.36,yaw,-bankAngle(s),-Math.asin(grade(s)))
     }
     const banner=new T.Mesh(new T.PlaneGeometry(3,.75),sign(i===3?'FINISH':'0'+(i+1)+'   '+name.toUpperCase(),'#d4ff39','#101d20'))
-    banner.position.fromArray(point(s,0,3.28))
+    banner.position.fromArray(point(s,0,4.32))
     banner.rotation.y=yaw
     scene.add(banner)
-    put(box,point(s,0,3.28),'#19252c',6.45,.17,.08,yaw)
+    put(box,point(s,0,4.32),'#19252c',7.37,.17,.08,yaw)
     banner.translateZ(.06)
     const reverse=banner.clone()
     reverse.translateZ(-.12)
@@ -303,8 +320,10 @@ function markers(scene){
   finish()
 }
 export function hill(scene,hdr){
-  let loaded,land,chunks
-  const shade={car:new T.Vector4(),lamps:new T.Vector2(),board:new T.Matrix4(),
+  let loaded,land,chunks,span,structure,fill
+  const lamp=new T.PointLight(0xffbf84,0,10.5,1.42)
+  scene.add(lamp)
+  const shade={car:new T.Vector4(),lamps:new T.Vector2(),cover:new T.Vector4(),tint:new T.Color(),board:new T.Matrix4(),
     limbs:Array.from({length:4},()=>new T.Vector2()),grounded:new T.Vector2()}
   function rebuild(){
     if(land){
@@ -324,6 +343,13 @@ export function hill(scene,hdr){
     land=new T.Group()
     chunks=terrain(land,shade)
     markers(land)
+    span=structures[course.index]
+    structure=new T.Group()
+    landmarks(structure,batch,box,plank,sign)
+    land.add(structure)
+    shade.cover.set(span.start,span.end,span.bay*(span.kind==='ridge'?4:2),span.cover)
+    shade.tint.set(span.light)
+    lamp.color.copy(shade.tint)
     scene.add(land)
     loaded=course
     day[1]=seasons[course.index].fog
@@ -434,8 +460,9 @@ export function hill(scene,hdr){
       const rise=T.MathUtils.smoothstep(hour,5,5.75)*(1-T.MathUtils.smoothstep(hour,19.5,20.5))
       offset.set(path.x,path.y,path.z).lerp(moon,1-rise).setLength(120)
       sun.intensity*=1-.76*rise*(1-path.daylight)
-      illuminating(lamps)
+      illuminating()
       if(hdr)ambient.intensity*=.83
+      fill=ambient.intensity
       air.density=[.0063,.0049,.0067,.0074][course.index]*(1+lamps*.44)
       mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).multiplyScalar(.33)
         .lerp(new T.Color(moonlight[j]).multiplyScalar(.41),lamps))
@@ -443,6 +470,17 @@ export function hill(scene,hdr){
       up.copy(offset).cross(right).normalize()
     }
     shade.lamps.y=nearby?lamps*(1-T.MathUtils.smoothstep(Math.abs(nearby.gap),13,20)):0
+    const d=Math.min(s-span.start,span.end-s)
+    structure.visible=d>-198
+    const inside=T.MathUtils.smoothstep(d,-3,6)
+    const enclosed=span.kind==='tunnel'?inside:0
+    scene.environmentIntensity=(.32*(1-lamps)+.065)*(1-.8*enclosed)
+    const spacing=shade.cover.z
+    const nearest=span.start+spacing*Math.round((s-span.start)/spacing)
+    const falloff=1-T.MathUtils.smoothstep(Math.abs(nearest-s),1.6,Math.min(7,spacing*.5))
+    lamp.position.fromArray(point(nearest,0,4.27))
+    lamp.intensity=(lamps+span.cover)*falloff*inside*14
+    ambient.intensity=fill*(1-inside*span.cover*.63)
     sky.position.copy(cam.position)
     shadowCenter.fromArray(point(s+33))
     for(const axis of [right,up]){
@@ -451,6 +489,6 @@ export function hill(scene,hdr){
     }
     sun.target.position.copy(shadowCenter)
     sun.position.copy(shadowCenter).add(offset)
-    return lamps
+    return lamps+(1-lamps)*enclosed*.44
   }
 }

@@ -87,9 +87,8 @@ export function atmosphere(scene,sky,offset,hdr){
   }))
   dome.renderOrder=-5
   sky.add(dome)
-  return lamps=>{
+  return ()=>{
     uniforms.daylight.value=scene.userData.air.daylight
-    scene.environmentIntensity=.32*(1-lamps)+.065
   }
 }
 
@@ -128,16 +127,21 @@ export function pavement(map,dry,shadow){
         boardPos=(toBoard*modelMatrix*vec4(transformed,1.)).xz;
       `)
     shader.uniforms.lamps={value:shadow.lamps}
+    shader.uniforms.cover={value:shadow.cover}
+    shader.uniforms.tint={value:shadow.tint}
     shader.uniforms.pools={value:moisture}
     shader.uniforms.rain={value:dry?.62:1}
-    shader.fragmentShader='uniform vec2 limbPoints[4],grounded; varying vec2 boardPos; uniform vec2 lamps; uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform vec4 cover; uniform vec3 tint; uniform vec2 limbPoints[4],grounded; varying vec2 boardPos; uniform vec2 lamps; uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         vec2 st=vMapUv*vec2(1.,.107);
         float water=texture2D(pools,st).r*.74+texture2D(pools,st*vec2(1.7,.58)+.23).r*.26;
         // The centre crown drains first. Keep only the deepest pockets,
         // mostly along the shoulders, with a damp fringe around the water.
         float crown=.045*(1.-abs(2.*st.x-1.));
+        float run=vMapUv.y*6.-cover.x;
+        float roof=smoothstep(-1.,4.,min(run,cover.y-vMapUv.y*6.));
         float wet=smoothstep(.573,.632,water-crown+(diffuseColor.g-.21)*.11)*rain;
+        wet*=1.-roof*smoothstep(.12,.45,cover.w);
         diffuseColor.rgb*=1.-wet*.76;
         float roughnessFactor=mix(.92,.094,wet);
       `)
@@ -147,6 +151,13 @@ export function pavement(map,dry,shadow){
         float contact=(1.-smoothstep(.59,1.34,delta.x))*(1.-smoothstep(.67,1.17,delta.y));
         vec2 axle=(delta-vec2(.85,.66))*vec2(2.4,4.);
         outgoingLight*=1.-.52*contact-.32*exp(-dot(axle,axle)*3.);
+        if(roof>0.){
+          float z=mod(run+cover.z*.5,cover.z)-cover.z*.5;
+          float x=vMapUv.x*6.-3.;
+          float pool=exp(-z*z*.115-x*x*.086);
+          outgoingLight*=1.-roof*cover.w*.57;
+          outgoingLight+=roof*pool*tint*diffuseColor.rgb*cover.w*.78;
+        }
         if(lamps.y>0.){
           // A pair of warm footprints and a shorter red spill on the
           // trailing side follow the banked road beneath the bumpers.

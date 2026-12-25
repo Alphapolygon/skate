@@ -130,7 +130,7 @@ export function view(canvas){
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && mode==='ride')
     scatter(s,opts.calm || impact?.vehicle!=null?null:impact)
-    tracks(player.contacts,r.time,cam,!menu && !opts.calm)
+    tracks(player.contacts,r.time,cam,!menu && !opts.calm,light)
     capture(scene,cam,time,opts.calm?0:clamp((p.v-11)/23,0,1),light,opts.calm,rush,boost)
   }
 }

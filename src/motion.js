@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {clamp,point} from './ride.js'
+import {clamp,point,course} from './ride.js'
 
 // Camera-facing dust expands at the actual contact patches and stays behind.
 export function dust(scene){
@@ -14,14 +14,16 @@ export function dust(scene){
   ctx.fillRect(0,0,64,64)
   const map=new T.CanvasTexture(c)
   map.colorSpace=T.SRGBColorSpace
-  const material=new T.MeshBasicMaterial({map,transparent:true,opacity:.42,depthWrite:false})
+  const material=new T.MeshBasicMaterial({map,transparent:true,opacity:.26,depthWrite:false})
   const count=280
   const cloud=new T.InstancedMesh(new T.PlaneGeometry(),material,count)
   cloud.frustumCulled=false
   scene.add(cloud)
   const particle=new T.Object3D(),previous=[],puffs=[]
   let last=-1,seq=0
-  return (contacts,t,cam,enabled)=>{
+  return (contacts,t,cam,enabled,night)=>{
+    material.color.set([0xc3bbaa,0xf3c88a,0xdbefff,0xc0ad98][course.index])
+    material.color.multiplyScalar(1-.51*night)
     const elapsed=t-last
     last=t
     if(!enabled || elapsed<0 || elapsed>.22){
@@ -43,7 +45,7 @@ export function dust(scene){
     cloud.count=puffs.length
     for(let i=0;i<cloud.count;i++){
       const {pos,start,seed,side}=puffs[i],age=t-start
-      const size=(.19+age*(1.9+.68*Math.sin(seed)))*clamp((.51-age)*4.7,0,1)
+      const size=(.15+age*(1.52+.58*Math.sin(seed)))*clamp((.51-age)*4.7,0,1)
       particle.position.copy(pos)
       particle.position.x+=age*(Math.sin(seed)*.82+side*.4)
       particle.position.y+=.034+size*.24+age*(.48+.38*Math.cos(seed*4))

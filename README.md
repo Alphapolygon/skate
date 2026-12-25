@@ -39,6 +39,8 @@ Open **Tracks** on the title screen. Finishing a course for the first time unloc
 | Frostline Pass | 1.74 km | 447 m | 22 | Linked switchbacks up to 149° |
 | Black Hollow | 1.76 km | 461 m | 25 | Rapid direction changes and a 155° hairpin |
 
+Mill Creek’s covered timber bridge, Copper Ridge’s steel viaduct, the open-sided avalanche gallery on Frostline Pass and Black Hollow’s Raven Tunnel all follow the original road surface. The tunnel switches on the rider’s light even in daylight. Wind and wheels echo under cover, and approaching cars pan to their side of the road.
+
 Tuck on straights for top speed. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
 Each run shuffles the order, positions, speeds and directions of 18 moving vehicles. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
@@ -59,7 +61,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/weather.js` builds the HDR sky and the wet asphalt material. Reflections use the sky plus nearby objects visible in the frame. Wetness has no effect on handling. The road receives soft shadows under the board, planted gloves and soles, and separate light pools from headlamps and tail lamps.
 - `src/optics.js` estimates contact shading from the depth buffer, samples sunlight through the tree shadows and checks how much of the sun is visible to the lens. One moving spotlight follows the nearest car at night.
 - `src/apparel.js` generates cloth textures, creased sleeves, denim and shoes. `src/helmet.js` models the shell and smoked visor.
-- `src/hill.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
+- `src/hill.js`, `src/landmarks.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
 - `src/motion.js` draws dust and debris. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.

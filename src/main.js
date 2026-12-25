@@ -280,7 +280,7 @@ function playback(elapsed){
   playingCrash=crash
   if(pose.miss && pose.miss!==playingMiss && playhead-pose.miss.time<.25 && !opts.mute)sound.pass(pose.miss)
   playingMiss=pose.miss
-  sound.update(opts.mute||pose.crash?null:{...pose.p,off:pose.off})
+  sound.update(opts.mute||pose.crash?null:pose)
   text('replayTime',format(playhead)+'   ·   '+Math.round((pose.crash?.v??pose.p.v)*3.6)+' KM/H')
   $('played').style.width=100*playhead/r.time+'%'
   draw({mode,r:pose,time:playhead,opts,hour:pose.hour,verges})
@@ -429,10 +429,11 @@ function simulate(elapsed){
   }
   if(mode==='ride'){
     hud()
-    sound.update(opts.mute||r.crash?null:{...r.p,off:r.off})
+    sound.update(opts.mute||r.crash?null:r)
   }
 }
 function mute(){
+  sound.mute(opts.mute)
   $('audio').classList.toggle('muted',opts.mute)
   $('audio').setAttribute('aria-label',opts.mute?'Enable sound':'Mute sound')
 }

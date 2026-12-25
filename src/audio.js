@@ -1,3 +1,32 @@
+import {course,clamp} from './road.js'
+import {position} from './traffic.js'
+import {structures} from './landmarks.js'
+
+// Attenuation, Doppler shift and stereo position come from the same
+// vehicle schedule as contact. No second set of traffic timers.
+export function acoustics(r){
+  const {p}=r
+  const {start,end,cover}=structures[course.index]
+  const echo=cover*clamp((Math.min(p.s-start,end-p.s)+2)/6,0,1)
+  let distance=38,car,gap=0
+  for(const other of r.fleet){
+    const d=position(other,r)-p.s
+    if(Math.abs(d)<distance){
+      distance=Math.abs(d)
+      gap=d
+      car=other
+    }
+  }
+  if(!car)return {echo,volume:0,pan:0,hz:120}
+  const dx=car.x-p.x
+  const along=Math.sign(gap)*Math.max(0,distance-car.half)
+  const radius=Math.hypot(dx,along,1.3)
+  const approach=(p.v-car.speed)*along/radius
+  const volume=clamp(1-radius/36,0,1)**2/(1+.075*radius)
+  const hz=(car.lift?96:146)*(1+Math.abs(car.speed)*.013)*343/(343-approach)
+  return {echo,volume,pan:clamp(dx/Math.hypot(dx,along*.32,1),-.93,.93),hz}
+}
+
 export class RoadSound {
   start(){
     if(!window.AudioContext)return
@@ -6,23 +35,62 @@ export class RoadSound {
     const buffer=this.noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
     const data=buffer.getChannelData(0)
     for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1
+    this.output=ctx.createGain()
+    const limiter=ctx.createDynamicsCompressor()
+    limiter.threshold.value=-7;limiter.knee.value=6;limiter.ratio.value=5
+    this.output.connect(limiter).connect(ctx.destination)
+    this.bus=ctx.createGain()
+    this.bus.connect(this.output)
+    // Reflections from the walls arrive from opposite sides, with the
+    // longer path losing more high frequencies at every bounce.
+    this.send=ctx.createGain()
+    this.send.gain.value=0
+    this.bus.connect(this.send)
+    for(const side of [-1,1]){
+      const delay=ctx.createDelay(.1),pan=ctx.createStereoPanner()
+      const filter=ctx.createBiquadFilter(),feedback=ctx.createGain()
+      delay.delayTime.value=side<0?.038:.065
+      feedback.gain.value=.39
+      filter.frequency.value=side<0?2700:1860
+      pan.pan.value=side*.82
+      this.send.connect(delay).connect(filter).connect(pan).connect(this.output)
+      filter.connect(feedback).connect(delay)
+    }
+    const traffic=ctx.createStereoPanner()
+    traffic.connect(this.bus)
+    this.direction=traffic.pan
+    this.motor=this.loop(buffer,'bandpass',120,traffic)
+    this.tyres=this.loop(buffer,'bandpass',1200,traffic)
     this.wind=this.loop(buffer,'lowpass',380)
     this.wheels=this.loop(buffer,'bandpass',980)
   }
-  loop(buffer,type,frequency){
+  mute(value){
+    if(this.ctx)this.output.gain.setTargetAtTime(value?0:1,this.ctx.currentTime,.012)
+  }
+  loop(buffer,type,frequency,destination=this.bus){
     const c=this.ctx, src=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain()
     gain.gain.value=0
     src.loop=true;src.buffer=buffer
     filter.type=type;filter.frequency.value=frequency
-    src.connect(filter).connect(gain).connect(c.destination)
+    src.connect(filter).connect(gain).connect(destination)
     src.start()
     return {gain:gain.gain,freq:filter.frequency}
   }
-  update(p){
+  update(r){
+    const p=r?.p
     if(!this.ctx)return
     const t=this.ctx.currentTime
+    const fx=r?acoustics(r):null
+    this.send.gain.setTargetAtTime(fx?fx.echo*.46:0,t,.08)
+    this.tyres.gain.setTargetAtTime(fx?fx.volume*.21:0,t,.035)
+    this.motor.gain.setTargetAtTime(fx?fx.volume*.86:0,t,.046)
+    if(fx?.volume){
+      this.direction.setTargetAtTime(fx.pan,t,.027)
+      this.motor.freq.setTargetAtTime(fx.hz,t,.035)
+      this.tyres.freq.setTargetAtTime(420+fx.hz*5,t,.036)
+    }
     this.wind.gain.setTargetAtTime(p?p.v*.011+(p.boost||0)*.06:0,t,.09)
-    this.wheels.gain.setTargetAtTime(p?.v*.003+.28*(p?.drag||0)+.33*(p?.off||0)||0,t,.06)
+    this.wheels.gain.setTargetAtTime(p?.v*.003+.28*(p?.drag||0)+.33*(r?.off||0)||0,t,.06)
     if(p){
       this.wind.freq.setTargetAtTime(110+p.v*16+(p.boost||0)*990,t,.09)
       this.wheels.freq.setTargetAtTime(340+p.v*29+Math.abs(p.lean)*360,t,.055)
@@ -43,7 +111,7 @@ export class RoadSound {
     volume.gain.exponentialRampToValueAtTime(.001,t+.44)
     pan.pan.setValueAtTime(side*.88,t)
     pan.pan.linearRampToValueAtTime(side*.26,t+.4)
-    noise.connect(filter).connect(volume).connect(pan).connect(c.destination)
+    noise.connect(filter).connect(volume).connect(pan).connect(this.bus)
     noise.start(t,.65,.45)
   }
   crash(){
@@ -56,7 +124,7 @@ export class RoadSound {
       filter.frequency.value=frequency
       volume.gain.setValueAtTime(gain,start)
       volume.gain.exponentialRampToValueAtTime(.001,start+.33)
-      noise.connect(filter).connect(volume).connect(c.destination)
+      noise.connect(filter).connect(volume).connect(this.bus)
       noise.start(start,delay,.34)
     }
   }
