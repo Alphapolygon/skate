@@ -178,7 +178,7 @@ export const scatterGLSL=`
     base*=1.-ao/max(.35,weight);
     base+=fill*min(vec3(.45),sqrt(max(base,0.))+.026)*.54/max(.5,weight);
     base+=vec3(.34,.284,.196)*totals.y/max(.16,norm);
-    if(daylight<=0. || -eye.z<.85)return base;
+    if(daylight<=0. || mist<=0. || -eye.z<.85)return base;
     float mu=dot(normalize(viewToWorld*eye),sunDir);
     float phase=.32+min(5.2,phaseHG(mu,.63)*10.5);
     float lit=totals.x/max(norm,.16);

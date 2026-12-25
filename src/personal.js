@@ -1,5 +1,6 @@
 import {version,verify,validRace} from './run.js'
 import {course,riders,mix} from './ride.js'
+import {weatherTypes} from './sun.js'
 import {record} from './replay.js'
 
 // The inputs are local. Rebuild the recorded traffic and poses only
@@ -10,12 +11,14 @@ export function compatible(run,rush){
     riders.includes(run.rider) && Number.isFinite(run.time) && run.time>0 &&
     run.hour>=0 && run.hour<24 && typeof run.hour==='number' && typeof run.inputs==='string'
 }
-// Only save the frames where the lighting clock changed. A fixed hour
-// needs no changes, even for long rides. Older ghosts have no lighting list.
+// Older recordings start clear and store only hour changes. Include weather
+// at the first non-clear frame, then only when it changes.
 export function lightChanges(frames){
   const changes=[]
-  for(let i=1;i<frames.length;i++){
-    if(frames[i].hour!==frames[i-1].hour)changes.push([i,frames[i].hour])
+  for(let i=0;i<frames.length;i++){
+    const {hour,weather}=frames[i]
+    if(weather!==(frames[i-1]?.weather??'Clear'))changes.push([i,hour,weather])
+    else if(i && hour!==frames[i-1].hour)changes.push([i,hour])
   }
   return changes
 }
@@ -25,15 +28,20 @@ export function rebuild(run,rush){
   const score=verify(run.race,run.inputs,(r,event)=>record(frames,r,(run.hour+r.time/3600)%24,event))
   if(!score || frames.at(-1)?.time!==run.time)return null
   if(Array.isArray(run.lighting)){
-    let hour=run.hour,next=0
+    let hour=run.hour,next=0,weather='Clear'
     for(let i=0;i<frames.length;i++){
       const change=run.lighting[next]
       if(change?.[0]===i){
         hour=change[1]
+        if(change.length===3){
+          weather=change[2]
+          if(typeof weather!=='string'||!Object.hasOwn(weatherTypes,weather))return null
+        }
         if(!Number.isFinite(hour)||hour<0||hour>=24)return null
         next++
       }
       frames[i].hour=hour
+      frames[i].weather=weather
     }
     if(next!==run.lighting.length)return null
   }

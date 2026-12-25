@@ -47,6 +47,21 @@ test('saved ghosts retain a fixed midnight and lighting changes made during paus
   assert.equal(rebuild({...run,lighting:[[5,24]]},false),null)
 })
 
+test('personal replays keep changes of weather independent of the lighting clock',()=>{
+  const {r,body}=pilot()
+  const run={race,version,time:r.time,hour:8,rider:'Kit',inputs:body.inputs,lighting:[]}
+  const {frames}=rebuild(run,false)
+  assert.ok(frames.every(f=>f.weather==='Clear'))
+  for(const [i,frame] of frames.entries()){
+    frame.weather=i<12?'Rain':i<50?'Foggy':i<250?'Overcast':'Clear'
+    if(i>22)frame.hour=9
+  }
+  run.lighting=lightChanges(frames)
+  assert.deepEqual(run.lighting,[[0,8,'Rain'],[12,8,'Foggy'],[23,9],[50,9,'Overcast'],[250,9,'Clear']])
+  assert.deepEqual(rebuild(run,false).frames.map(f=>f.weather),frames.map(f=>f.weather))
+  assert.equal(rebuild({...run,lighting:[[0,8,'invalid']]},false),null)
+})
+
 test('personal ghost rebuilds the exact ride, isolates tracks and modes and rejects bad archives',()=>{
   const {r,body}=pilot()
   const run={race,version,time:r.time,hour:23.999,rider:'Kit',inputs:body.inputs}

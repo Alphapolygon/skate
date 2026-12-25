@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js'
 import {structures,fixture,bulb,landmarks,spacing as baySpacing} from './landmarks.js'
-import {solarPath} from './sun.js'
+import {solarPath,weatherTypes} from './sun.js'
 import {atmosphere,pavement} from './weather.js'
 import {spruce,grass,brush,foliage,seasons} from './woods.js'
 import {course,point,bend,gates,mix,length,grade,bankAngle} from './ride.js'
@@ -409,7 +409,7 @@ export function hill(scene,hdr,scuffs){
   let loaded,land,chunks,span,structure,fill
   const lamp=new T.PointLight(0xffbf84,0,10.5,1.42)
   scene.add(lamp)
-  const shade={scuffs,car:new T.Vector4(),lamps:new T.Vector2(),cover:new T.Vector4(),tint:new T.Color(),board:new T.Matrix4(),
+  const shade={scuffs,storm:{value:0},car:new T.Vector4(),lamps:new T.Vector2(),cover:new T.Vector4(),tint:new T.Color(),board:new T.Matrix4(),
     limbs:Array.from({length:4},()=>new T.Vector2()),grounded:new T.Vector2()}
   function rebuild(){
     if(land){
@@ -533,8 +533,8 @@ export function hill(scene,hdr,scuffs){
   scene.userData.air=air
   const illuminating=atmosphere(scene,sky,offset,hdr)
   sky.traverse(obj=>obj.layers.enable(2))
-  let last,lamps,haze
-  return (s,hour,cam,nearby,player,fall,beam)=>{
+  let last,climate,lamps,haze
+  return (s,hour,cam,nearby,player,fall,beam,weather)=>{
     // Express the road and the four touch points in the same frame.
     // The projected shadows then follow bank changes without clipping.
     const anchor=fall?player.base:player.deck
@@ -567,7 +567,11 @@ export function hill(scene,hdr,scuffs){
         }
       }
     }
-    if(hour!==last){
+    const skyMode=weatherTypes[weather]
+    if(hour!==last || skyMode!==climate){
+      climate=skyMode
+      const {cloud,key,fill:diffuse,mist}=climate
+      shade.storm.value=weather==='Rain'?1:0
       last=hour
       const i=palette.findIndex(key=>key[0]>hour)
       const [start,a]=palette[i-1],[end,b]=palette[i],t=(hour-start)/(end-start)
@@ -580,7 +584,21 @@ export function hill(scene,hdr,scuffs){
       sun.intensity=mix(a[6],b[6],f)
       lamps=mix(a[7],b[7],f)
       const path=solarPath(hour)
-      air.daylight=path.daylight
+      air.cloud=cloud
+      air.daylight=path.daylight*(1.-cloud*.65)
+      air.direct=cloud?0:path.daylight
+      if(cloud){
+        // Diffuse skylight replaces most of the sun. Keep the existing
+        // dawn / dusk palette underneath the cooler layer of cloud.
+        const grey=new T.Color(weather==='Rain'?0x768496:weather==='Foggy'?0xa4aeb4:0x9ca7b2)
+        grey.multiplyScalar(.09+.91*(1-lamps))
+        air.color.lerp(grey,cloud*.86)
+        scene.background.lerp(grey,cloud*.9)
+        ambient.color.lerp(new T.Color(0xd1ddeb),cloud*(1-lamps)*.82)
+        ambient.intensity*=1+(diffuse-1)*(1-lamps)
+        sun.color.lerp(new T.Color(0xbfcfdd),cloud*.68)
+        sun.intensity*=key
+      }
       // Only one shadow map is needed. Hand the key over to the moon
       // during twilight while the sun disk and shafts fade below the peaks.
       const rise=T.MathUtils.smoothstep(hour,5,5.75)*(1-T.MathUtils.smoothstep(hour,19.5,20.5))
@@ -589,15 +607,17 @@ export function hill(scene,hdr,scuffs){
       illuminating()
       if(hdr)ambient.intensity*=.83
       fill=ambient.intensity
-      haze=[.0063,.0049,.0067,.0074][course.index]*(1+lamps*.44)
+      haze=[.0063,.0049,.0067,.0074][course.index]*(1+lamps*.44)+mist
       mountains.forEach((m,j)=>m.color.set(daylight[course.index][j]).multiplyScalar(.33)
-        .lerp(new T.Color(moonlight[j]).multiplyScalar(.41),lamps))
+        .lerp(new T.Color(moonlight[j]).multiplyScalar(.41),lamps)
+        .lerp(air.color,cloud*.74))
       right.set(0,1,0).cross(offset).normalize()
       up.copy(offset).cross(right).normalize()
     }
+    const drivingLights=Math.max(lamps,climate.lamps)
     city.visible=course.index===3 && lamps>.1
     city.material.opacity=lamps*.76
-    shade.lamps.y=nearby?lamps*(1-T.MathUtils.smoothstep(Math.abs(nearby.gap),13,20)):0
+    shade.lamps.y=nearby?drivingLights*(1-T.MathUtils.smoothstep(Math.abs(nearby.gap),13,20)):0
     const d=Math.min(s-span.start,span.end-s)
     structure.visible=d>-198
     const inside=T.MathUtils.smoothstep(d,-3,6)
@@ -606,7 +626,7 @@ export function hill(scene,hdr,scuffs){
     // wooded hollows and sheltered gullies than on an exposed ridge.
     const pocket=.5+.5*Math.cos(.034*s+Math.sin(.012*s))
     air.density=haze*(.91+.19*pocket)*(1-.65*enclosed)
-    air.scatter=(.81+.38*pocket)*(1-.82*enclosed)
+    air.scatter=climate.cloud?0:(.81+.38*pocket)*(1-.82*enclosed)
     scene.environmentIntensity=(.32*(1-lamps)+.065)*(1-.8*enclosed)
     const spacing=shade.cover.z
     const nearest=span.start+spacing*Math.round((s-span.start)/spacing)
@@ -622,7 +642,7 @@ export function hill(scene,hdr,scuffs){
     }
     sun.target.position.copy(shadowCenter)
     sun.position.copy(shadowCenter).add(offset)
-    const light=lamps+(1-lamps)*enclosed*.44
+    const light=drivingLights+(1-drivingLights)*enclosed*.44
     source.value.set(beam.position.x,beam.position.y,beam.position.z,light)
     aim.value.subVectors(beam.target.position,beam.position).normalize()
     return light

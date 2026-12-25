@@ -112,7 +112,7 @@ footer{gap:24px}
 .sunPreview :is(header,#menu,footer,#shade){visibility:hidden}
 .sunPreview #screen{place-items:end center;background:none;backdrop-filter:none;padding-bottom:max(16px,4vh)}
 .sunPreview #panel{padding:18px 26px 20px;width:min(460px,100%);background:#0b2021f2}
-.sunPreview #panel h2{margin:0 0 10px;font:18px Cond;text-transform:uppercase;letter-spacing:.07em}
+.sunPreview #panel h2{margin:0 0 15px;font:18px Cond;text-transform:uppercase;letter-spacing:.07em}
 .sunInfo,.sunScale{display:flex;align-items:center;font:18px Cond;text-transform:uppercase;letter-spacing:.05em;gap:12px}
 #sunReadout{font:36px/1.2 Anton;letter-spacing:.02em}
 #deviceTime{margin-left:auto;border-radius:4px;padding:9px 12px;background:#ffffff13;font:16px Cond;text-transform:uppercase}
@@ -122,6 +122,19 @@ footer{gap:24px}
 #sunTime::-webkit-slider-thumb{appearance:none;background:var(--accent);width:20px;height:20px;border-radius:50%;border:3px solid var(--ink);box-shadow:0 0 0 1px #fff}
 #sunTime::-moz-range-thumb{background:var(--accent);width:14px;height:14px;border-radius:50%;border:3px solid var(--ink);box-shadow:0 0 0 1px #fff}
 .sunScale{justify-content:space-between;font-size:14px;color:#c8d6cf;margin-top:-5px}
+#weather{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:14px}
+#weather button{display:grid;justify-items:center;gap:4px;padding:8px 0;border-radius:4px;background:#ffffff10;text-transform:uppercase;font:16px Cond}
+#weather svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#weather button:hover{background:#ffffff20}
+#weather [aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px}
+@media(max-height:520px) and (min-width:560px){
+ .sunPreview #panel .close{top:5px;right:9px}
+ .sunPreview #panel{width:min(680px,100%);display:grid;grid-template-columns:1fr 1fr;gap:0 24px;padding:12px 20px}
+ .sunPreview #panel :is(h2,.sunInfo,.sunScale,#sunTime){grid-column:1}
+ #weather{grid-area:2/2/3/3;margin:0}
+ .sunPreview #panel .primary{grid-area:3/2/5/3;align-self:center}
+}
+@media(max-width:600px){#weather button{font-size:14px}}
 .sunPreview #panel .primary{font-size:19px;margin:16px auto 0}
 @media(max-width:380px){.sunPreview #panel{padding-inline:15px}.sunInfo{gap:6px}#deviceTime{padding-inline:7px}}
 #localTime::before{content:'◷';color:var(--accent);font:23px sans-serif;vertical-align:-1px;margin-right:8px}

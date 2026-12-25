@@ -9,7 +9,7 @@ import {breeze} from './woods.js'
 import {hill} from './hill.js'
 import {ghost} from './ghost.js'
 import {rider} from './rider.js'
-import {drift} from './drift.js'
+import {drift,rainfall} from './drift.js'
 import {seam} from './landmarks.js'
 import {motion,spray,dust} from './motion.js'
 import {slides} from './slides.js'
@@ -38,6 +38,7 @@ export function view(canvas){
   const animate=motion(cam,effects)
   const scatter=spray(scene)
   const air=drift(scene,renderer)
+  const rain=rainfall(scene)
   const tracks=dust(scene)
   scene.add(cam)
   const lamp=new T.SpotLight(0xffe6bf,0,29,.54,.75,1.15)
@@ -51,7 +52,7 @@ export function view(canvas){
   }
   window.addEventListener('resize',resize)
   resize()
-  return function draw({mode,r,time,opts,hour,verges,pass,rival,frames,rate=1}){
+  return function draw({mode,r,time,opts,hour,weather='Clear',verges,pass,rival,frames,rate=1}){
     if(opts.quality!==quality){quality=opts.quality;resize()}
     breeze.value=opts.calm?0:time
     const menu=mode==='menu',prepare=mode==='prepare'
@@ -163,16 +164,18 @@ export function view(canvas){
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
-    const light=update(s,hour,cam,nearby,player,fall,lamp)
+    const wet=weather==='Rain'
+    const light=update(s,hour,cam,nearby,player,fall,lamp,weather)
     traffic.lights(cam,light,quality)
     lamp.intensity=light*(fall?29:39)
-    air(s,time,cam,light,!opts.calm,player,nearby)
+    air(s,time,cam,light,!opts.calm && !wet,player,nearby)
+    rain(s,time,menu||fall||fixed?0:p.v,light,wet && !opts.calm)
     if(effects.parent!==player.base)player.base.add(effects)
     animate(p,time,r.off,!fall && !opts.calm && (prepare||mode==='ride'||mode==='replay' && !trackside))
     const debris=opts.calm || impact?.vehicle!=null?null:impact
     scatter(s,prepare?{age:.22,v:p.v,side:1}:debris)
     const surface=scuffs.update(frames,r,opts.calm)
-    tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm)
+    tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm,wet,nearby)
     if(trackside){
       cam.updateMatrixWorld()
       player.head.getWorldPosition(helmetPosition).applyMatrix4(cam.matrixWorldInverse)

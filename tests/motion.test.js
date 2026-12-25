@@ -23,6 +23,26 @@ function slide(hz,drag=1,lean=0){
   return {cloud,frame,opacity}
 }
 
+test('tyre mist follows the replay clock and clears under cover or with reduced motion',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera()
+  const update=dust(scene,new T.Texture())
+  const cloud=scene.children[0]
+  const player={base:new T.Group(),contacts:[]}
+  const nearby={gap:5,car:{speed:6,x:.8,lift:false}}
+  const frame=(s,t,on=true)=>update(player,{s},t,camera,on,true,nearby)
+  frame(130,3)
+  assert.ok(cloud.count>0)
+  const positions=cloud.instanceMatrix.array.slice()
+  frame(130,4)
+  assert.notDeepEqual(cloud.instanceMatrix.array,positions)
+  frame(130,3)
+  assert.deepEqual(cloud.instanceMatrix.array,positions)
+  frame(715,5)
+  assert.equal(cloud.count,0)
+  frame(130,3,false)
+  assert.equal(cloud.count,0)
+})
+
 test('dust stays low and consistent across frame rates and paused replays',()=>{
   const {cloud,frame,opacity}=slide(30)
   const slow=slide(144)

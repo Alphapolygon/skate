@@ -4,25 +4,83 @@ import {structures} from './landmarks.js'
 
 // One draw for the nearby stretch of road. Each seed has a fixed world
 // position and phase, so the air moves consistently when a replay is scrubbed.
-function scatter(){
-  const density=[6,3,21,4][course.index]
-  const count=course.length*density
+function scatter(raining=false){
+  const density=raining?64:[6,3,21,4][course.index]
+  const stride=raining?2:1
+  const count=(course.length+(raining?32:0))*density*stride
   const vertices=new Float32Array(count*3),phases=new Float32Array(count*4)
   const span=structures[course.index]
   let seed=course.seed
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
-  for(let i=0;i<count;i++){
-    const s=(i+rand())/density
+  for(let i=0;i<count;i+=stride){
+    const s=(i/stride+rand())/density-(raining?16:0)
     const covered=span.kind!=='ridge' && s>span.start-1 && s<span.end+1
     let x=rand()*14-7
-    if(course.index===3)x=Math.sign(x)*(3.1+Math.abs(x)*.64)
+    if(!raining && course.index===3)x=Math.sign(x)*(3.1+Math.abs(x)*.64)
     vertices.set(point(s,x),i*3)
     phases.set([rand(),rand(),covered?0:rand(),s],i*4)
+    if(raining){
+      vertices.copyWithin(i*3+3,i*3,i*3+3)
+      phases.copyWithin(i*4+4,i*4,i*4+4)
+    }
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.BufferAttribute(vertices,3))
   geo.setAttribute('seed',new T.BufferAttribute(phases,4))
   return {geo,density}
+}
+
+// A rain streak joins the current drop to its position a short shutter
+// interval ago. Both endpoints share the same landing point on the bank.
+export function rainfall(scene){
+  const uniforms={time:{value:0},travel:{value:new T.Vector3()},light:{value:0}}
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms,
+    vertexShader:`
+      attribute vec4 seed;
+      uniform float time,light;
+      uniform vec3 travel;
+      varying vec4 tint;
+      void main(){
+        float tail=float(gl_VertexID%2);
+        float rate=1.1+.63*seed.x;
+        float h=fract(seed.y-time*rate);
+        vec3 fall=vec3(.85,-6.8*rate,.24);
+        vec3 drop=position-fall*(h/rate);
+        float d=distance(cameraPosition,drop);
+        float fade=smoothstep(.72,2.4,d)*(1.-smoothstep(10.,28.,d));
+        fade*=smoothstep(.0,.018,h)*(1.-smoothstep(.91,1.,h));
+        vec3 streak=(travel-fall)*(.010+.005*seed.z);
+        vec4 eye=viewMatrix*vec4(drop+streak*tail,1.);
+        gl_Position=projectionMatrix*eye;
+        float beam=light*(1.-smoothstep(1.,5.,length(eye.xy)))*(1.-smoothstep(6.,17.,d));
+        vec3 color=mix(vec3(.58,.68,.78),vec3(.17,.24,.31),light)+beam*vec3(.65,.53,.36);
+        tint=vec4(color,fade*seed.z*(.24-.19*tail));
+      }`,
+    fragmentShader:`
+      varying vec4 tint;
+      void main(){gl_FragColor=tint;}`
+  })
+  let track,density
+  const drops=new T.LineSegments(new T.BufferGeometry(),material)
+  drops.frustumCulled=false
+  scene.add(drops)
+  const back=new T.Vector3()
+  return (s,t,speed,light,enabled)=>{
+    drops.visible=enabled
+    if(!enabled)return
+    if(track!==course){
+      track=course
+      const cloud=scatter(true)
+      density=cloud.density
+      drops.geometry.dispose()
+      drops.geometry=cloud.geo
+    }
+    drops.geometry.setDrawRange(Math.max(0,Math.floor(s)-32)*density*2,96*density*2)
+    uniforms.time.value=t
+    uniforms.light.value=light
+    uniforms.travel.value.fromArray(point(s+.5)).sub(back.fromArray(point(s-.5))).multiplyScalar(speed)
+  }
 }
 
 export function drift(scene,renderer){

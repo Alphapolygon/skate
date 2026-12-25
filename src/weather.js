@@ -38,7 +38,7 @@ function panorama(){
       data[k]=T.DataUtils.toHalfFloat(r)
       data[k+1]=T.DataUtils.toHalfFloat(g)
       data[k+2]=T.DataUtils.toHalfFloat(b)
-      data[k+3]=0x3c00
+      data[k+3]=T.DataUtils.toHalfFloat(cloud)
     }
   }
   const map=new T.DataTexture(data,w,h,T.RGBAFormat,T.HalfFloatType)
@@ -57,7 +57,7 @@ export function atmosphere(scene,sky,offset,hdr){
   scene.userData.sunDir=offset
   if(hdr)scene.environment=env
   const uniforms={haze:{value:scene.userData.air.color},sunTint:{value:scene.userData.air.sun},
-    dome:{value:env},tint:{value:scene.background},sunDir:{value:offset},daylight:{value:0}}
+    cloudCover:{value:0},dome:{value:env},tint:{value:scene.background},sunDir:{value:offset},daylight:{value:0}}
   const dome=new T.Mesh(new T.SphereGeometry(246,48,24),new T.ShaderMaterial({
     uniforms,side:T.BackSide,depthWrite:false,
     vertexShader:`
@@ -70,12 +70,13 @@ export function atmosphere(scene,sky,offset,hdr){
       varying vec3 ray;
       uniform sampler2D dome;
       uniform vec3 tint,sunDir,haze,sunTint;
-      uniform float daylight;
+      uniform float daylight,cloudCover;
       void main(){
         vec3 dir=normalize(ray);
         float light=max(dot(dir,normalize(sunDir)),0.);
         vec2 st=vec2(atan(dir.z,dir.x)*.15915494+.5,asin(clamp(dir.y,-1.,1.))*.31830989+.5);
-        vec3 sky=texture2D(dome,st).rgb;
+        vec4 panorama=texture2D(dome,st);
+        vec3 sky=panorama.rgb;
         sky=mix(vec3(1.05),sky*.85,smoothstep(.43,.64,dir.y));
         vec3 halo=sunTint*(.46*pow(light,12.)+3.1*pow(light,156.)+10.*pow(light,2000.)
           +36.*smoothstep(.99991,.99999,light));
@@ -85,6 +86,10 @@ export function atmosphere(scene,sky,offset,hdr){
         vec3 horizon=haze*1.94+sunTint*twilight*.43;
         vec3 color=mix(horizon,tint*sky,smoothstep(.03,.58,dir.y));
         color=mix(haze*.86,color,smoothstep(-.45,.08,dir.y));
+        // Cloud detail lives in the same panorama as the clear sky.
+        float cloudLight=mix(1.13,.53,smoothstep(-.05,.72,dir.y));
+        cloudLight+=smoothstep(.0,.45,dir.y)*panorama.a*.66;
+        color=mix(color,haze*cloudLight+tint*.16*light,cloudCover);
         gl_FragColor=vec4(color+halo*daylight,1.);
       }`
   }))
@@ -93,7 +98,8 @@ export function atmosphere(scene,sky,offset,hdr){
   dome.renderOrder=10
   sky.add(dome)
   return ()=>{
-    uniforms.daylight.value=scene.userData.air.daylight
+    uniforms.daylight.value=scene.userData.air.direct
+    uniforms.cloudCover.value=scene.userData.air.cloud
   }
 }
 
@@ -139,7 +145,8 @@ export function pavement(map,dry,shadow){
     shader.uniforms.skids={value:shadow.scuffs.map}
     shader.uniforms.skidWindow={value:shadow.scuffs.range}
     shader.uniforms.pools={value:moisture}
-    shader.uniforms.rain={value:dry?.62:1}
+    shader.uniforms.residual={value:dry?.62:1}
+    shader.uniforms.storm=shadow.storm
     shader.fragmentShader=`
       varying float turn;
       uniform sampler2D skids,repairs;
@@ -147,7 +154,7 @@ export function pavement(map,dry,shadow){
       vec4 strokeAA(vec4 d,vec4 hw,vec4 px){
         return clamp(.5-(abs(d)-hw)/px,0.,1.)*min(2.*hw/px,1.);
       }
-    `+'uniform vec4 cover; uniform vec3 tint; uniform vec2 limbPoints[4],grounded; varying vec2 boardPos; uniform vec2 lamps; uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
+    `+'uniform vec4 cover; uniform vec3 tint; uniform vec2 limbPoints[4],grounded; varying vec2 boardPos; uniform vec2 lamps; uniform vec4 underbody; uniform sampler2D pools; uniform float residual,storm;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         vec2 st=vMapUv*vec2(1.,.107);
         float water=texture2D(pools,st).r*.74+texture2D(pools,st*vec2(1.7,.58)+.23).r*.26;
@@ -163,8 +170,12 @@ export function pavement(map,dry,shadow){
           diffuseColor.rgb*=1.-.52*seam;
           diffuseColor.rgb+=vec3(.09)*smoothstep(.05,.07,joint)*(1.-smoothstep(.07,.1,joint));
         }
-        float wet=smoothstep(.573,.632,water-crown+(diffuseColor.g-.21)*.11)*rain;
-        wet*=1.-roof*smoothstep(.12,.45,cover.w);
+        float level=water-crown+(diffuseColor.g-.21)*.11;
+        float outside=1.-roof*smoothstep(.12,.45,cover.w);
+        float wet=smoothstep(.573,.632,level)*residual;
+        // A thin film on the crown, deeper water at the shoulders.
+        // Leave the covered spans drier than the open steel viaduct.
+        wet=mix(wet,.43+.54*smoothstep(.31,.59,level),storm)*outside;
         vec2 metres=vMapUv*6.;
         float patchValue=texture2D(repairs,metres/vec2(6.,64.)).r;
         float tar=1.-smoothstep(.24,.48,patchValue);
@@ -240,7 +251,9 @@ export function pavement(map,dry,shadow){
           wet*=1.-min(1.,occlusion*1.52);
         }
         #include <opaque_fragment>
-        gl_FragColor.a=1.-wet;
+        // Only deeper water needs a screen-space reflection. The thin
+        // film gets its broader reflection from the prefiltered sky.
+        gl_FragColor.a=1.-wet*mix(1.,smoothstep(.61,.85,wet),storm);
       `)
   }
   return m

@@ -21,6 +21,15 @@ test('replay keeps the actual pose, clock and exact finish between sample ticks'
   assert.equal(frames.at(-1).time,r.time)
 })
 
+test('replay sampling holds the current weather until the recorded switch',()=>{
+  const r=ride(),frames=[]
+  record(frames,r,12,null,'Rain')
+  for(let i=0;i<4;i++)step(r,{steer:0})
+  record(frames,r,12,null,'Foggy')
+  assert.equal(sample(frames,r.time*.5).weather,'Rain')
+  assert.equal(sample(frames,r.time).weather,'Foggy')
+})
+
 test('crash playback stays at the verge until recovery and can be watched twice',()=>{
   const frames=[],r=ride()
   Object.assign(r.p,{s:247,x:3.34,v:28})

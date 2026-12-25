@@ -3,9 +3,9 @@ import {course,mix,point,clamp} from './ride.js'
 import {position} from './traffic.js'
 
 // Copy at 30 Hz, keeping sub-frame timestamps for impacts, recoveries and finish.
-export function record(frames,r,hour,event){
+export function record(frames,r,hour,event,weather='Clear'){
   if(r.tick%4 && !event && frames.at(-1)?.starts===r.starts)return
-  frames.push({time:r.time,p:{...r.p},falls:r.falls,passes:r.passes,boosts:r.rush?.used,off:r.off,fleet:r.fleet,starts:r.starts,miss:r.miss,hour,crash:r.crash?{...r.crash}:null})
+  frames.push({time:r.time,p:{...r.p},falls:r.falls,passes:r.passes,boosts:r.rush?.used,off:r.off,fleet:r.fleet,starts:r.starts,miss:r.miss,hour,weather,crash:r.crash?{...r.crash}:null})
 }
 
 export function sample(frames,t){
@@ -22,7 +22,7 @@ export function sample(frames,t){
   if(b.crash||Math.abs(a.p.x-b.p.x)>1)return {...a,time:t}
   const f=(t-a.time)/(b.time-a.time),p={}
   for(const k in a.p)p[k]=mix(a.p[k],b.p[k],f)
-  return {time:t,p,falls:a.falls,passes:a.passes,boosts:a.boosts,off:mix(a.off,b.off,f),fleet:a.fleet,starts:a.starts,miss:a.miss,hour:a.hour,crash:null}
+  return {time:t,p,falls:a.falls,passes:a.passes,boosts:a.boosts,off:mix(a.off,b.off,f),fleet:a.fleet,starts:a.starts,miss:a.miss,hour:a.hour,weather:a.weather,crash:null}
 }
 
 // Mark the first frame of an impact or the clean exit of a pass.

@@ -1,5 +1,7 @@
 import * as T from '../vendor/three.module.min.js'
-import {clamp,point} from './ride.js'
+import {structures} from './landmarks.js'
+import {dimensions} from './pose.js'
+import {clamp,point,course} from './ride.js'
 
 function dustMap(){
   const c=document.createElement('canvas')
@@ -36,13 +38,13 @@ export function dust(scene,map=dustMap()){
   const particle=new T.Object3D(),previous=[],puffs=[]
   const up=new T.Vector3(),normal=new T.Vector3(),inverse=new T.Quaternion()
   let last=-1,distance=0
-  return (player,p,t,cam,enabled)=>{
+  return (player,p,t,cam,enabled,wet=false,nearby=null)=>{
     const elapsed=t-last,travel=p.s-distance
-    if(!enabled || elapsed<0 || elapsed>life || travel<0 || travel>elapsed*maxTravelRate+.05){
+    if(!enabled || wet || elapsed<0 || elapsed>life || travel<0 || travel>elapsed*maxTravelRate+.05){
       puffs.length=previous.length=0
     }
     up.set(0,1,0).applyQuaternion(player.base.quaternion)
-    if(enabled && elapsed>0)player.contacts.forEach((v,i)=>{
+    if(enabled && !wet && elapsed>0)player.contacts.forEach((v,i)=>{
       const prev=previous[i]
       previous[i]=v
       if(!prev || !v || travel<=0)return
@@ -65,7 +67,8 @@ export function dust(scene,map=dustMap()){
     })
     last=t
     distance=p.s
-    if(!puffs.length){
+    const spray=enabled && wet && nearby
+    if(!puffs.length && !spray){
       cloud.count=0
       return
     }
@@ -88,7 +91,30 @@ export function dust(scene,map=dustMap()){
       color.setXYZW(n,1,1,1,puff.alpha*(1-u)**2)
       puffs[n++]=puff
     }
-    cloud.count=puffs.length=n
+    puffs.length=n
+    // Reuse the empty dust instances for the mist behind wet rear tyres.
+    // Reconstruct from the vehicle and playhead so backwards seeks agree.
+    if(spray){
+      const {car,gap}=nearby
+      const {axle,track}=dimensions(car.lift)
+      const span=structures[course.index]
+      const sign=Math.sign(car.speed)
+      const rear=p.s+gap-sign*axle
+      const power=Math.min(1,Math.abs(car.speed)/10)*(1-T.MathUtils.smoothstep(Math.abs(gap),14,20))
+      for(let i=0;i<32;i++){
+        const age=(i*.618+t*2.7)%1
+        const s=rear-sign*(.14+age*power*3.1)
+        if(span.kind!=='ridge' && s>span.start && s<span.end)continue
+        const spread=age*(.13+.26*Math.cos(i*13.7))
+        const x=car.x+(i%2?1:-1)*(track+spread)
+        particle.position.fromArray(point(s,x,.035+age*(.22+.12*Math.sin(i*9.2))))
+        particle.scale.setScalar(.32+age*.91)
+        particle.updateMatrix()
+        cloud.setMatrixAt(n,particle.matrix)
+        color.setXYZW(n++,1.16,1.31,1.52,power*.23*(1-age)**2)
+      }
+    }
+    cloud.count=n
     color.needsUpdate=true
     cloud.instanceMatrix.needsUpdate=true
   }

@@ -2,7 +2,9 @@
 
 [Play on GitHub Pages](https://alphapolygon.github.io/skate/) · [Leaderboard setup and privacy](CLOUDFLARE.md)
 
-Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Each page load starts with device time. Select the title-screen clock or **Settings → Time of day** to preview the lighting and hold it at a specific minute for this session. Choose **Device time** to follow the clock again. The sky, shadows and automatic headlamp follow your selection. The fictional valley has sunrise at 05:45 and sunset at 19:30 local time. No location access is needed. The replay uses the time recorded during the run.
+Race four downhill tracks as Pip or Kit. Change riders on the title screen with the arrows, A/D or the D-pad. Both have identical handling. Each page load starts with device time and clear skies. Select the title-screen clock or **Settings → Time & weather** to preview the lighting and hold it at a specific minute for this session. Choose **Device time** to follow the clock again. The sky, shadows and automatic headlamp follow your selection. The fictional valley has sunrise at 05:45 and sunset at 19:30 local time. No location access is needed. The replay uses the time and weather recorded during the run.
+
+Choose **Clear**, **Overcast**, **Foggy** or **Rain** in the same preview. You can also change the weather while paused. Fog and rain switch on driving lights. Rain darkens the asphalt, brings out reflections in low spots and throws spray behind nearby vehicles. Covered roads stay drier. Reduced motion keeps the wet surface but hides moving drops and spray. Weather affects visibility, with the same handling and scoring in every preset.
 
 ## Play
 

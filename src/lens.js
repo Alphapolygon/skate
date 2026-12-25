@@ -78,7 +78,7 @@ export function lens(renderer){
   const source=new T.Vector3(),solar={value:new T.Vector4()}
   const meter=lightMeter(film,hdr,solar)
   const previous=new T.Matrix4(),oldView=new T.Matrix4()
-  let previousTime,previousView
+  let previousTime,previousView,previousCloud
   const uniforms={
     reprojection:{value:new T.Matrix4()},shutter:{value:0},skew:{value:0},rim:{value:0},
     solar,bounceMap:{value:rays.grid.textures[1]},beams:{value:rays.grid.texture},beamPixel:{value:new T.Vector2()},mist:{value:1},daylight,
@@ -196,7 +196,7 @@ export function lens(renderer){
         float mu=max(0.,dot(dir,sunDir));
         float scatter=.27*pow(mu,4.)+1.05*pow(mu,22.);
         vec3 light=airTint*(.86+.25*smoothstep(-.35,.15,dir.y));
-        light+=sunTint*scatter*daylight*.32;
+        if(mist>0.)light+=sunTint*scatter*daylight*.32;
         return mix(light,col,transmittance);
       }
       varying vec2 coord;
@@ -314,11 +314,12 @@ export function lens(renderer){
     previous.multiplyMatrices(cam.projectionMatrix,oldView)
     const {air,sunDir}=scene.userData
     source.copy(sunDir).transformDirection(cam.matrixWorldInverse)
-    if(source.z<-.01 && air.daylight>0){
+    if(source.z<-.01 && air.direct>0){
       const x=-.5*p[0]/source.z,y=-.5*p[5]/source.z
       solar.value.set(.5+x*source.x,.5+y*source.y,x*.016,y*.016)
     }else solar.value.set(-1,-1,0,0)
-    const level=meter.next(t,air.daylight,cut)
+    const level=meter.next(t,air.daylight,cut || previousCloud!==air.cloud)
+    previousCloud=air.cloud
     quad.material=meter.material
     renderer.setRenderTarget(level)
     renderer.render(screen,camera)
@@ -331,7 +332,7 @@ export function lens(renderer){
     uniforms.farClip.value=cam.far
     uniforms.daylight.value=air.daylight
     uniforms.mist.value=air.scatter
-    rays.setup(size,cam,air.shadow,air.daylight,scene.userData.headlights,night,quality)
+    rays.setup(size,cam,air.shadow,air.direct,scene.userData.headlights,night,quality)
     uniforms.beamPixel.value.set(1/rays.grid.width,1/rays.grid.height)
     quad.material=rays.material
     renderer.setRenderTarget(rays.grid)

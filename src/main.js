@@ -1,3 +1,4 @@
+import {weatherTypes} from './sun.js'
 import {structures} from './landmarks.js'
 import {chart} from './map.js'
 import {tracks,unlockedThrough} from './tracks.js'
@@ -124,7 +125,7 @@ function ghostMenu(){
      [opts.ghost?'Switch ghost off':'Switch ghost on',()=>{toggleGhost();home()}]],home)
 }
 // A manual time belongs to this page only. Never save it with player options.
-let fixedMinutes=null
+let fixedMinutes=null,weather='Clear'
 function syncTime(){
   const local=new Date()
   const auto=fixedMinutes===null
@@ -134,7 +135,7 @@ function syncTime(){
   const phase=hour<5||hour>=20.5?'Night':hour<8?'Dawn':hour<17?'Day':'Dusk'
   text('localTime',hhmm+' · '+phase)
   if($('screen').hidden)return
-  if($('timeLabel'))text('timeLabel',(auto?'Device · ':'')+hhmm+' ›')
+  if($('timeLabel'))text('timeLabel',hhmm+' · '+weather+' ›')
   const slider=$('sunTime')
   if(!slider)return
   slider.value=minutes
@@ -144,14 +145,28 @@ function syncTime(){
   $('deviceTime').setAttribute('aria-pressed',auto)
 }
 function timePicker(done){
-  const signal=dialog('Time of day',
+  const icons={
+    Clear:'M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+    Overcast:'M6 17a4 4 0 1 1 .4-8A6 6 0 0 1 18 10a3.5 3.5 0 0 1 0 7Z',
+    Foggy:'M3 6h12m3 0h3M5 10h16M2 14h6m3 0h9M4 18h14',
+    Rain:'M6 13a3.5 3.5 0 1 1 1-7 5.5 5.5 0 0 1 10.5 0 3.5 3.5 0 0 1 .5 7ZM8 16l-2 4m7-4-3 6m8-6-2 4'
+  }
+  const signal=dialog('Time &amp; weather',
     '<div class="sunInfo"><output id="sunReadout" for="sunTime"></output><em id="sunPhase"></em>'+
     '<button id="deviceTime">Device time</button></div>'+
     '<input type="range" id="sunTime" min="0" max="1439" step="1" aria-label="Time of day">'+
-    '<div class="sunScale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>',
+    '<div class="sunScale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>'+
+    '<div id="weather" role="group" aria-label="Weather">'+Object.keys(weatherTypes).map(name=>
+      '<button data-weather="'+name+'" aria-pressed="'+(weather===name)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[name]+'"/></svg>'+name+'</button>'
+    ).join('')+'</div>',
     [['Done',done,'primary']],done)
   document.body.classList.add('sunPreview')
   signal.addEventListener('abort',()=>document.body.classList.remove('sunPreview'))
+  const choices=$('weather').querySelectorAll('button')
+  for(const button of choices)button.onclick=()=>{
+    weather=button.dataset.weather
+    for(const choice of choices)choice.setAttribute('aria-pressed',choice===button)
+  }
   $('sunTime').oninput=e=>{fixedMinutes=e.target.valueAsNumber;syncTime()}
   $('deviceTime').onclick=()=>{fixedMinutes=null;syncTime()}
   syncTime()
@@ -278,7 +293,7 @@ function start(){
   ranks.begin(race)
   words=[]
   frames=[]
-  record(frames,r,hour)
+  record(frames,r,hour,null,weather)
   notice=''
   expiry=0
   go()
@@ -329,7 +344,7 @@ function settings(){
   dialog('Settings',
     '<button id="viewpoint" class="row" style="width:100%">Camera <span>'+opts.camera+' ↻</span></button>'+
     '<button id="detail" class="row" style="width:100%">Graphics <span></span></button>'+
-    '<button id="timeOfDay" class="row" style="width:100%">Time of day <span id="timeLabel"></span></button>'+
+    '<button id="timeOfDay" class="row" style="width:100%">Time &amp; weather <span id="timeLabel"></span></button>'+
     [['ghost','Race personal ghost'],['calm','Reduced motion'],['rumble','Controller vibration'],['toggle','Toggle tuck and drag']].map(([k,label])=>
       '<label class="row">'+label+'<input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'></label>').join('')+
     '<p>Choose an action to change its key.</p>'+
@@ -422,7 +437,7 @@ function playback(elapsed){
   const camera=controls.camera
   const options={...opts,camera,rider:watching?personal().rider:opts.rider}
   const pass=inserts.find(c=>c.start<=playhead && playhead<c.end)
-  const surface=draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges,pass,rate,frames})
+  const surface=draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,weather:pose.weather,verges,pass,rate,frames})
   sound.update(!audible||pose.crash?null:pose,surface,rate)
   if(playhead>=r.time && rate>0)results()
 }
@@ -590,7 +605,7 @@ function simulate(elapsed){
     const event=advance(r,word)
     boostTap=waveTap=false
     input.boost=held.has('boost')
-    record(frames,r,hour,event)
+    record(frames,r,hour,event,weather)
     if(r.miss?.time===r.time && !opts.mute)sound.pass(r.miss)
     if(event==='crash')rumble('crash')
     else if(r.passes!==passes)rumble('slide')
@@ -640,7 +655,7 @@ function frame(now){
   if(mode==='replay')playback(wasReplay?elapsed:0)
   else{
     const ghost=mode==='ride' && rival && r.time<rival.time?sample(rival.frames,r.time):null
-    const surface=draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,rival:ghost,frames:mode==='menu'?null:frames})
+    const surface=draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,weather,rival:ghost,frames:mode==='menu'?null:frames})
     if(mode==='ride')sound.update(opts.mute||r.crash?null:r,surface)
   }
   requestAnimationFrame(frame)
