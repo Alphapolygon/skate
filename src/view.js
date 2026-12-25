@@ -7,6 +7,7 @@ import {hill} from './hill.js'
 import {ghost} from './ghost.js'
 import {rider} from './rider.js'
 import {drift} from './drift.js'
+import {seam} from './landmarks.js'
 import {motion,spray,dust} from './motion.js'
 import {tumble} from './crash.js'
 
@@ -87,6 +88,13 @@ export function view(canvas){
       cam.fov=(vertical?91:72)+(still?5:10*speed)
       from=player.head.localToWorld(mount.set(0,.194-.027*p.tuck,.041-.068*p.tuck)).toArray()
       if(still)from=point(s-.61,p.x,.74)
+      else{
+        const distance=seam(s)
+        if(Number.isFinite(distance)){
+          const axle=Math.min(Math.abs(distance+.35),Math.abs(distance-.55))
+          from[1]+=.012*Math.exp(-axle*axle*16)
+        }
+      }
       to=point(s+8.5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck)
       roll=still?0:-curve*2.9-p.lean*.072
     }else{

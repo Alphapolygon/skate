@@ -3,6 +3,7 @@ import {rankings} from './scores.js'
 import {compatible,rebuild,crossing} from './personal.js'
 import {raceRide,encode,advance,limit,pack,version} from './run.js'
 import {course,selectTrack,ride,gates,length,dt,rankTimes,riders,clamp} from './ride.js'
+import {touchControls,pulse} from './input.js'
 import {transport} from './transport.js'
 import {record,sample,mounts} from './replay.js'
 import {view} from './view.js'
@@ -17,7 +18,7 @@ const sound=new RoadSound()
 const defaults={left:'KeyA',right:'KeyD',tuck:'KeyW',drag:'KeyS',wave:'Space',boost:'ShiftLeft',retry:'KeyR',camera:'KeyC',ghost:'KeyG'}
 const cameras=['Helmet','Low chase','High chase']
 const opts={calm:matchMedia('(prefers-reduced-motion: reduce)').matches,rider:riders[0],
-  ghost:false,toggle:false,mute:false,...read('options')}
+  ghost:false,toggle:false,mute:false,rumble:true,...read('options')}
 if(!riders.includes(opts.rider))opts.rider=riders[0]
 opts.keys={...defaults,...opts.keys}
 if(!cameras.includes(opts.camera))opts.camera=opts.high?'High chase':'Helmet'
@@ -146,8 +147,13 @@ function preview(){
   $('scores').querySelector('span').textContent=scores.length?'Best  '+format(scores[0].time):'Leaderboards'
   $('scores').setAttribute('aria-label','Leaderboards'+(scores.length?' · Best '+format(scores[0].time):''))
 }
+const touch=touchControls(press,release)
+const activeKeys=new Map()
 const held=new Set(),latched={tuck:false,drag:false}
-let gamepad={},analog=0,boostTap=false
+let gamepad={},pad,analog=0,boostTap=false
+function rumble(kind){
+  if(opts.rumble&&!opts.calm)pulse(pad,kind)
+}
 const gateIcons=[...$('progress').querySelectorAll('i')]
 gateIcons.forEach((g,i)=>g.style.left=gates[i].s/length*100+'%')
 await document.fonts.ready
@@ -162,6 +168,8 @@ function notify(msg,duration=2){
   expiry=r.time+duration
 }
 function resetInput(){
+  activeKeys.clear()
+  touch.reset()
   held.clear()
   boostTap=waveTap=false
   latched.tuck=latched.drag=false
@@ -268,6 +276,7 @@ function help(){
   dialog('How to play',
     '<p>Finish each track to unlock the next. Both riders handle the same. Each track has three split gates and its own local top ten.</p>'+
     '<p>Choose Ghost after your first recorded finish to challenge that time. A negative gap means you’re ahead. Toggle the ghost during a run with '+key('ghost')+' or LB.</p>'+
+    '<p>On touchscreens, slide between the arrows for a lighter turn. A controller can also steer with the D-pad.</p>'+
     '<p>Post a run from the results to join World and Country rankings. Device times stay local. Each track and mode has separate boards.</p>'+
     '<p>Dodge SUVs. For a lifted truck, line up between the wheels and hold tuck until clear, or go wide. Brake before tight turns. A crash costs time.</p>'+
     '<p><em>Rush</em> · Tap '+key('boost')+' or RB to spend a cell. Skim a car, slide under a truck or drag through a tight corner to charge. Chain passes within 5 seconds for extra charge. Braking cuts a burst. Crashing empties the meter.</p>'+
@@ -280,7 +289,7 @@ function settings(){
   if(mode==='ride')transition('pause')
   dialog('Settings',
     '<button id="viewpoint" class="row" style="width:100%">Camera <span>'+opts.camera+' ↻</span></button>'+
-    [['ghost','Race personal ghost'],['calm','Reduced motion'],['toggle','Toggle tuck and drag']].map(([k,label])=>
+    [['ghost','Race personal ghost'],['calm','Reduced motion'],['rumble','Controller vibration'],['toggle','Toggle tuck and drag']].map(([k,label])=>
       '<label class="row">'+label+'<input type="checkbox" data-opt="'+k+'" '+(opts[k]?'checked':'')+'></label>').join('')+
     '<p>Choose an action to change its key.</p>'+
     Object.keys(defaults).map(k=>'<button class="row" style="width:100%" data-bind="'+k+'">'+k+'<kbd>'+key(k)+'</kbd></button>').join(''),
@@ -388,21 +397,31 @@ function results(){
   if(r.unlocked)actions.unshift(['Next · '+r.unlocked.name,()=>{chooseTrack(r.unlocked.index);start()},'primary'])
   dialog(heading,'<div class="recap">'+summary+'</div>',actions)
 }
-function press(k){
-  if(mode!=='ride'||held.has(k))return
+function press(k,source){
+  if(mode!=='ride')return
+  activeKeys.set(source,k)
+  if(held.has(k))return
   held.add(k)
   if(k==='ghost' && personal())toggleGhost()
   if(k==='boost')boostTap=true
   if(k==='camera')cycleCamera()
   if(k==='wave')waveTap=true
-  if(k==='retry')start()
+  if(k==='retry'){
+    // Keep held steering and tuck across an instant keyboard or pad retry.
+    const carry=[...activeKeys].filter(([key,action])=>typeof key==='string' &&
+      (action==='left'||action==='right'||!opts.toggle&&(action==='tuck'||action==='drag')))
+    start()
+    for(const [key,action] of carry)press(action,key)
+  }
   if(opts.toggle && k in latched){
     latched[k]=!latched[k]
     latched[k==='drag'?'tuck':'drag']=false
   }
 }
-function release(k){
-  held.delete(k)
+function release(source){
+  const k=activeKeys.get(source)
+  activeKeys.delete(source)
+  if(k && ![...activeKeys.values()].includes(k))held.delete(k)
 }
 function escape(){
   if(closeAction)closeAction()
@@ -437,26 +456,22 @@ window.addEventListener('keydown',e=>{
   const k=action(e.code)
   if(k && mode==='ride'){
     e.preventDefault()
-    if(!e.repeat)press(k)
+    if(!e.repeat)press(k,e.code)
   }
 })
-window.addEventListener('keyup',e=>release(action(e.code)))
+window.addEventListener('keyup',e=>release(e.code))
 window.addEventListener('blur',()=>{if(mode==='ride')pause()})
-document.querySelectorAll('[data-key]').forEach(b=>{
-  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(b.dataset.key)}
-  b.onlostpointercapture=()=>release(b.dataset.key)
-})
 function poll(){
   if($('score-check'))return
-  const pad=navigator.getGamepads?.().find(Boolean)
+  pad=navigator.getGamepads?.().find(Boolean)
   const value=i=>pad?.buttons[i]?.value||0
   const axis=pad?.axes[0]||0
-  analog=Math.sign(axis)*clamp((Math.abs(axis)-.13)/.87,0,1)
+  analog=Number(value(15)>.2)-Number(value(14)>.2)||Math.sign(axis)*clamp((Math.abs(axis)-.13)/.87,0,1)
   for(const [k,i] of Object.entries({wave:0,boost:5,ghost:4,camera:2,retry:3,drag:6,tuck:7,pause:9,back:1,up:12,down:13,prev:14,next:15})){
     const down=value(i)>.2
     if(down && !gamepad[k]){
       if(k==='pause'||k==='back')escape()
-      else if(mode==='ride')press(k)
+      else if(mode==='ride')press(k,'pad'+i)
       else if(mode==='replay'){
         if(k==='wave')results()
         else controls.change(({camera:'lens',boost:'rate',ghost:'highlight',retry:'play',prev:'back',next:'forward'})[k])
@@ -472,7 +487,7 @@ function poll(){
         const all=[...$('panel').querySelectorAll('button:not(:disabled),input')]
         all[(all.indexOf(document.activeElement)+(k==='up'?-1:1)+all.length)%all.length]?.focus()
       }
-    }else if(!down && gamepad[k])release(k)
+    }else if(!down && gamepad[k])release('pad'+i)
     gamepad[k]=down
   }
 }
@@ -497,6 +512,9 @@ function hud(){
     $('charge').classList.toggle('hot',m.remaining>0)
     $('charge').classList.toggle('carving',m.slide)
     text('chain',m.chain>1?'×'+m.chain:'')
+    const left=m.chain?clamp((m.expires-r.time)/5.25,0,1):0
+    $('link').style.transform='scaleX('+left+')'
+    $('charge').classList.toggle('earned',!opts.calm && left>.942)
   }
   const impact=r.crash
   const result=impact?(impact.vehicle!=null?'Collision':'Wipeout')+'  /  '+Math.round(impact.v*3.6)+' km/h':''
@@ -504,17 +522,22 @@ function hud(){
 }
 function simulate(elapsed){
   const active=k=>opts.toggle?latched[k]:held.has(k)
-  const input={boost:boostTap||held.has('boost'),steer:+held.has('right')-held.has('left')||analog,tuck:+active('tuck'),drag:+active('drag')}
+  const input={boost:boostTap||held.has('boost'),steer:+held.has('right')-held.has('left')||touch.value||analog,tuck:+active('tuck'),drag:+active('drag')}
   acc+=elapsed
   while(acc>=dt && mode==='ride'){
     acc-=dt
     const word=encode({...input,wave:waveTap})
     if(words.length<limit)words.push(word)
+    const boosts=r.rush?.used,passes=r.passes
     const event=advance(r,word)
     boostTap=waveTap=false
     input.boost=held.has('boost')
     record(frames,r,hour,event)
     if(r.miss?.time===r.time && !opts.mute)sound.pass(r.miss)
+    if(event==='crash')rumble('crash')
+    else if(r.passes!==passes)rumble('slide')
+    else if(r.miss?.time===r.time)rumble('pass')
+    else if(r.rush?.used!==boosts)rumble('boost')
     if(event==='crash'){
       if(!opts.mute)sound.crash()
     }else if(event==='split'){
@@ -565,7 +588,21 @@ function frame(now){
   }
   requestAnimationFrame(frame)
 }
+// Force the first paint, glass, running lights and wind shaders to link
+// under the loading screen, instead of during the first blind corner.
+// No score ticket, recording, game clock or user input is involved.
+function prepareRide(){
+  const preview=ride(()=>.5)
+  Object.assign(preview.p,{v:32,tuck:1,lean:.68})
+  preview.off=.4
+  for(const lift of [false,true]){
+    const car=preview.fleet.find(c=>c.lift===lift)
+    preview.starts[car.order]={time:0,s:lift?18:9}
+  }
+  draw({mode:'ride',r:preview,time:1,opts:{...opts,camera:'Low chase'},hour:23})
+}
 mute()
 home()
+prepareRide()
 frame(performance.now())
 show('load',false)

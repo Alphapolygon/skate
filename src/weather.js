@@ -140,6 +140,13 @@ export function pavement(map,dry,shadow){
         float crown=.045*(1.-abs(2.*st.x-1.));
         float run=vMapUv.y*6.-cover.x;
         float roof=smoothstep(-1.,4.,min(run,cover.y-vMapUv.y*6.));
+        if(cover.w<.4 && run>=-.12 && run<=cover.y-cover.x+.12){
+          // Recessed expansion joint between bridge spans.
+          float joint=abs(mod(run+cover.z*.5,cover.z)-cover.z*.5);
+          float seam=1.-smoothstep(.043,.085,joint);
+          diffuseColor.rgb*=1.-.52*seam;
+          diffuseColor.rgb+=vec3(.09)*smoothstep(.05,.07,joint)*(1.-smoothstep(.07,.1,joint));
+        }
         float wet=smoothstep(.573,.632,water-crown+(diffuseColor.g-.21)*.11)*rain;
         wet*=1.-roof*smoothstep(.12,.45,cover.w);
         diffuseColor.rgb*=1.-wet*.76;

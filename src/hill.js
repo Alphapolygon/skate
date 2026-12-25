@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {structures,fixture,bulb,landmarks} from './landmarks.js'
+import {structures,fixture,bulb,landmarks,spacing as baySpacing} from './landmarks.js'
 import {solarPath} from './sun.js'
 import {atmosphere,pavement} from './weather.js'
 import {spruce,grass,brush,foliage,seasons} from './woods.js'
@@ -376,7 +376,7 @@ export function hill(scene,hdr){
     structure=new T.Group()
     landmarks(structure,batch,box,plank,sign)
     land.add(structure)
-    shade.cover.set(span.start,span.end,span.bay*(span.kind==='ridge'?4:2),span.cover)
+    shade.cover.set(span.start,span.end,baySpacing(span),span.cover)
     shade.tint.set(span.light)
     lamp.color.copy(shade.tint)
     scene.add(land)

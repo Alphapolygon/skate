@@ -1,6 +1,6 @@
 import {course,clamp} from './road.js'
 import {position} from './traffic.js'
-import {structures} from './landmarks.js'
+import {structures,seam} from './landmarks.js'
 
 // Attenuation, Doppler shift and stereo position come from the same
 // vehicle schedule as contact. No second set of traffic timers.
@@ -80,6 +80,21 @@ export class RoadSound {
     const p=r?.p
     if(!this.ctx)return
     const t=this.ctx.currentTime
+    // Derive transients from changes between neighbouring samples, both
+    // live and in a replay. A seek or restart cannot play a string of hits.
+    const before=this.previous
+    const now=r?{time:r.time,s:p.s,passes:r.passes,boosts:r.boosts??r.rush?.used}:null
+    this.previous=now
+    if(now && before && now.time>before.time && now.time-before.time<.26 && now.s>=before.s){
+      if(now.boosts>before.boosts)this.sweep(92,1250,.46,.32)
+      if(now.passes>before.passes)this.sweep(480,76,.32,.55)
+      const joint=seam(now.s+.35)
+      if(joint>=0 && joint<now.s-before.s){
+        const steel=course.index===1
+        this.sweep(steel?925:418,steel?340:124,.098,.41)
+        this.sweep(steel?850:392,steel?320:108,.086,.34,.9/Math.max(7,p.v))
+      }
+    }
     const fx=r?acoustics(r):null
     this.send.gain.setTargetAtTime(fx?fx.echo*.46:0,t,.08)
     this.tyres.gain.setTargetAtTime(fx?fx.volume*.21:0,t,.035)
@@ -95,6 +110,20 @@ export class RoadSound {
       this.wind.freq.setTargetAtTime(110+p.v*16+(p.boost||0)*990,t,.09)
       this.wheels.freq.setTargetAtTime(340+p.v*29+Math.abs(p.lean)*360,t,.055)
     }
+  }
+  sweep(from,to,duration,peak,delay=0){
+    const c=this.ctx,t=c.currentTime+delay
+    const noise=c.createBufferSource(),filter=c.createBiquadFilter(),volume=c.createGain()
+    noise.buffer=this.noise
+    filter.type='bandpass'
+    filter.Q.value=.72
+    filter.frequency.setValueAtTime(from,t)
+    filter.frequency.exponentialRampToValueAtTime(to,t+duration)
+    volume.gain.setValueAtTime(0,t)
+    volume.gain.linearRampToValueAtTime(peak,t+duration*.12)
+    volume.gain.exponentialRampToValueAtTime(.001,t+duration)
+    noise.connect(filter).connect(volume).connect(this.bus)
+    noise.start(t,.15,duration)
   }
   pass({side,strength}){
     if(!this.ctx)return

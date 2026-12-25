@@ -9,6 +9,15 @@ export const structures=[
   {kind:'snow',start:743,end:851,bay:6,cover:.57,light:0xbbdcff},
   {kind:'tunnel',start:1056,end:1188,bay:6,cover:.84,light:0xff8034}
 ]
+// The audible bridge seams, road shader and helmet mount share a pitch.
+export const spacing=span=>span.bay*(span.kind==='ridge'?4:2)
+export function seam(s){
+  const span=structures[course.index]
+  if(span.cover>.4 || s<span.start-.8 || s>span.end+1)return Infinity
+  const gap=spacing(span),d=s-span.start
+  return d-gap*Math.round(d/gap)
+}
+
 export const fixture=new T.BoxGeometry()
 export const bulb=new T.MeshBasicMaterial({color:new T.Color(3.2,2.4,1.65)})
 

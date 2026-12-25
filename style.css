@@ -15,7 +15,7 @@ button{color:inherit;background:none;border:0;cursor:pointer;padding:0;font:inhe
 button:focus-visible{outline:3px solid white;outline-offset:6px}
 .tools{gap:10px;margin-left:auto}
 .tools button,#touch button,.close{width:44px;height:44px;display:grid;place-items:center;background:rgba(8,25,26,.76);border-radius:50%}
-.tools button:hover,.close:hover,#touch button:active{color:var(--ink);background:var(--accent)}
+.tools button:hover,.close:hover,#touch button:not([data-key=left],[data-key=right]):active,#touch button.leaning{color:var(--ink);background:var(--accent)}
 .tools svg,.plain svg,#stage svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #muted,.muted #waves{display:none}
 .muted #muted{display:block}
@@ -246,10 +246,16 @@ footer{gap:24px}
 #energy{position:relative;width:clamp(112px,16vw,300px);height:14px;background:#06151abf;border:2px solid #0b1c21;box-shadow:0 0 0 1px #fff5}
 #energy div{width:100%;height:100%;transform-origin:left;background:currentColor}
 #energy::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 32%,#0b1c21 32% 34.4%,transparent 34.4% 65.5%,#0b1c21 65.5% 68%,transparent 68%)}
+#link{position:absolute;left:0;top:calc(100% + 6px);height:3px;background:#80faff;width:100%;transform-origin:left;transform:scaleX(0);box-shadow:0 1px 5px #06151a}
+#charge.earned{color:#8fffff;filter:drop-shadow(0 0 6px #72f9ff)}
+#charge.earned #energy{box-shadow:0 0 0 1px #fff,0 0 12px #80faff88}
 #charge.hot{color:#fffde9;filter:drop-shadow(0 0 5px #dbff3f)}
 #charge.carving{color:#69fcff}
 #chain{position:absolute;left:calc(100% + 10px);font-weight:normal}
 #touch [data-key=boost]{margin-left:auto;color:var(--accent)}
+#touch [data-key=left]:hover:not(.leaning),#touch [data-key=right]:hover:not(.leaning){color:inherit;background:rgba(8,25,26,.76)}
+#touch button.leaning{color:var(--ink);background:var(--accent)}
+#touch [data-key=boost]:active{color:var(--ink)}
 @media(pointer:coarse){#charge{bottom:calc(4% + 66px)}}
 @media(max-width:600px){#charge{bottom:10vh}#energy{width:90px}}
 @media(max-width:600px) and (pointer:coarse){#charge{bottom:calc(4% + 108px)}}

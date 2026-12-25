@@ -12,7 +12,7 @@ Run `npm start` with Node.js 22+ and open http://127.0.0.1:5173/skate/ in a WebG
 | Switch Time trial / Rush | Q | RB |
 | Open personal ghost / toggle during a run | G | LB |
 | Rush boost | Left Shift | RB |
-| Lean | A / D or ← / → | Left stick |
+| Lean | A / D or ← / → | Left stick or D-pad |
 | Tuck | W or ↑ | RT |
 | Drag | S or ↓ | LT |
 | Wave | Space | A |
@@ -63,11 +63,13 @@ Each run shuffles the order, positions, speeds and directions of 18 moving vehic
 
 Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. Traffic keeps moving during the tumble. You recover after 2.35 seconds on the open side of any nearby vehicle. The clock keeps running throughout.
 
+Slide a thumb between the steering arrows to ease into a turn while your other thumb controls speed. Compatible gamepads provide short pulses for boosts, truck slides, passes and crashes. Turn controller vibration off in Settings. Reduced motion also disables vibration.
+
 The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls for tuck and drag.
 
 Every track has three cumulative splits and a separate local top ten. The comparison uses the best time for your selected track. Records and unlocks stay in this browser and are lost if site data is cleared. When storage is unavailable they last only until reload.
 
-Each finish starts an automatic replay with roadside, tracking and chase cameras. Choose **Skip to results** to see your peak speed, splits and rank. Select **Watch replay** for another viewing. The recording stays in memory until you start a new run, return to the title screen or close the tab. Reduced motion uses a steady chase camera in replay.
+Each finish starts an automatic replay with roadside, tracking and chase cameras. Choose **Skip to results** to see your peak speed, splits and rank. Select **Watch replay** for another viewing. The current run stays available through the results screen. The fastest recorded run is also saved for Ghost. Reduced motion uses a steady chase camera in replay.
 
 ## Project
 
@@ -83,7 +85,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/pose.js` shares the rider's joint positions, road alignment and vehicle dimensions with `src/contact.js`. Collision checks use the moving limbs, helmet, torso and board wheels against individual tyres and panels.
 - `src/crash.js` simulates the tumbling rider with distance constraints and ground contacts.
-- `src/main.js` handles input, presentation and storage. `src/audio.js` synthesizes wheel, wind and impact sounds.
+- `src/main.js` handles presentation and storage. `src/input.js` handles touch and controller feedback. `src/transport.js` handles playback controls. `src/audio.js` synthesizes wheel, wind and impact sounds.
 - `vendor/` includes Three.js r180 (MIT) and Latin subsets of Anton, Barlow and Barlow Condensed (SIL Open Font License). License texts are included.
 
 The design document and music video were references only. No video, soundtrack or source frames are bundled.
