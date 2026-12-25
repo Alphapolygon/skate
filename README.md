@@ -63,6 +63,8 @@ Mill Creek’s covered timber bridge, Copper Ridge’s steel viaduct, the open-s
 
 Tuck on straights for top speed. Ease off before tight turns, drag to brake and lean in early. Holding tuck through a hairpin can carry you off the road even at full lean. Drag overrides tuck.
 
+During hard turns and braking, planted shoes and slide gloves leave faint streaks on the asphalt. Keeping a glove pressed down at speed for about a third of a second can strike sparks from its steel palm puck. Replays reconstruct both effects, including when you scrub backward. Reduced motion keeps the marks and disables sparks.
+
 Each run shuffles the order, positions, speeds and directions of 18 moving vehicles. Your replay uses the same traffic as your run. Pass SUVs on the open side. Four lifted trucks have room between the wheels for a tucked rider. Stay lined up and hold tuck until your helmet clears the far end, or ride around the truck. A close pass triggers a directional rush of air and a brief camera effect. Reduced motion disables the camera effect. The results count near misses and trucks cleared underneath. The race display has no driving instructions or turn warnings.
 
 Brush the verge and you'll scrub speed. Leave the road at speed or with a hard sideways slide and the rider tumbles off the board. Traffic keeps moving during the tumble. You recover after 2.35 seconds on the open side of any nearby vehicle. The clock keeps running throughout.
@@ -95,6 +97,7 @@ Each finish starts an automatic replay with roadside, tracking and chase cameras
 - `src/hill.js`, `src/landmarks.js`, `src/rider.js` and `src/view.js` generate and render the course and riders.
 - `src/aperture.js` renders depth of field and panning blur for Trackside replays.
 - `src/replay.js` records poses at 30 Hz and at race events, interpolates them and chooses camera positions.
+- `src/slides.js` reconstructs skid marks and sparks from the rider’s hand and foot positions.
 - `src/motion.js` draws debris and short, ground-level traces of dust that respond to speed, lean and braking. `src/lens.js` traces wet-road reflections against scene depth and applies height-dependent atmospheric haze, bloom, exposure and lens effects before drawing the HUD.
 - `src/traffic.js` schedules traffic and tracks near misses. `src/vehicles.js` models the vehicles and rotating wheels.
 - `src/pose.js` shares the rider's joint positions, road alignment and vehicle dimensions with `src/contact.js`. Collision checks use the moving limbs, helmet, torso and board wheels against individual tyres and panels.

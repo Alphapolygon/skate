@@ -30,23 +30,83 @@ function segment(parent,col,r,end=r){
     part.quaternion.setFromUnitVectors(up,dir.normalize())
   }
 }
+// Slide glove. The wear face of the steel puck is the contact plane used
+// by armPose, 50 mm below the wrist and 45 mm toward the fingers.
+const leather=new T.MeshStandardMaterial({color:0x17191e,roughness:.58})
+const suede=fabric(0x303239)
+const rubber=new T.MeshStandardMaterial({color:0x101115,roughness:.86})
+// Map brushed wear across the flat face and leave a clean machined rim.
+function puckFinish(){
+  const c=document.createElement('canvas')
+  c.width=c.height=256
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='#eee'
+  ctx.fillRect(0,0,256,256)
+  ctx.translate(128,128)
+  ctx.save()
+  ctx.beginPath();ctx.arc(0,0,108,0,Math.PI*2);ctx.clip()
+  ctx.fillStyle='#bbb'
+  ctx.fillRect(-110,-110,220,220)
+  for(let i=1;i<280;i++){
+    const d=Math.sin(i*9.41)
+    ctx.fillStyle=i%3?'#fff3':'#10101430'
+    ctx.fillRect(103*Math.sin(i*27),d*112,.45+i%3*.27,8+i%93)
+  }
+  ctx.restore()
+  for(let i=0;i<3;i++){
+    ctx.rotate(2*Math.PI/3)
+    for(const [y,r,color] of [[77,10,'#eee'],[76,9,'#666'],[77,6,'#252525']]){
+      ctx.fillStyle=color
+      ctx.beginPath();ctx.arc(0,y,r,0,Math.PI*2);ctx.fill()
+    }
+  }
+  const map=new T.CanvasTexture(c)
+  return new T.MeshStandardMaterial({map,color:0xd9dfe4,metalness:.86,roughness:.51,roughnessMap:map,bumpMap:map,bumpScale:.00038})
+}
+const steel=puckFinish()
+const bevel=new T.LatheGeometry([[0,-.05],[.039,-.05],[.043,-.047],[.044,-.044],
+  [.044,-.036],[.042,-.034],[0,-.034]].map(a=>new T.Vector2(...a)),36)
+for(let i=0;i<bevel.attributes.position.count;i++){
+  const p=bevel.attributes.position
+  bevel.attributes.uv.setXY(i,.5+p.getX(i)/.088,.5+p.getZ(i)/.088)
+}
+const lengths=[.021,.023,.021,.017]
+const digit=new T.CapsuleGeometry(1,2.4,4,10)
+digit.rotateX(Math.PI/2)
+function slideGlove(parent,side){
+  const hand=new T.Group()
+  parent.add(hand)
+  ball(hand,leather,0,0,-.045,.06,.035,.075)
+  ball(hand,suede,0,.019,-.041,.055,.021,.055)
+  // Padded wrist closure and pull tab.
+  mesh(hand,tube,rubber,0,.001,.005,.054,.047,.041).rotation.x=Math.PI/2
+  mesh(hand,cube,suede,side*.006,.041,-.015,.076,.008,.026)
+  mesh(hand,cube,0x93918b,side*.025,.045,-.015,.023,.002,.005)
+  mesh(hand,cube,0xf56626,side*.054,.014,.003,.012,.014,.031).rotation.z=side*.45
+  mesh(hand,tube,rubber,0,-.029,-.045,.051,.017,.051)
+  mesh(hand,bevel,steel,0,0,-.045)
+  const thumb=mesh(hand,digit,leather,-side*.059,-.003,-.06,.018,.018,.025)
+  thumb.rotation.y=side*.55
+  const fingers=[]
+  for(let i=0;i<4;i++){
+    const x=side*(i-1.5)*.026
+    const finger=mesh(hand,digit,leather,x,0,-.116,.0137,.016,lengths[i])
+    finger.rotation.order='YXZ'
+    finger.rotation.y=-side*(i-1.5)*.07
+    fingers.push(finger)
+    const guard=ball(hand,rubber,x,.026,-.083,.012,.011,.022)
+    guard.rotation.x=.34
+  }
+  return {hand,fingers}
+}
+
 function arm(parent,side,coat){
   const upper=segment(parent,coat,.089,.073)
   const shoulder=ball(parent,coat,0,0,0,.095,.101,.112)
   const elbow=ball(parent,coat,0,0,0,.077,.078,.079)
   const lower=segment(parent,coat,.073,.052)
   const bands=[segment(parent,white,.083,.08),segment(parent,white,.079),segment(parent,black,.064)]
-  const hand=new T.Group()
-  parent.add(hand)
-  ball(hand,black,0,0,-.045,.066,.05,.083)
-  ball(hand,white,side*.011,.022,-.044,.05,.034,.052)
-  ball(hand,black,-side*.055,.006,-.07,.03,.03,.05)
-  for(let i=0;i<4;i++){
-    const finger=ball(hand,black,(i-1.5)*.029,0,-.116,.016,.024,.044)
-    const knuckle=ball(hand,0x41494e,(i-1.5)*.026,.041,-.076,.012,.011,.019)
-    knuckle.rotation.x=.33
-    if(i<2)finger.name='wave'
-  }
+  const {hand,fingers}=slideGlove(parent,side)
   return (p,torso,fall)=>{
     const {wave,a,b,target,weight}=armPose(p,side,parent,torso,hand,fall)
     if(fall){
@@ -56,17 +116,19 @@ function arm(parent,side,coat){
     shoulder.position.copy(a)
     elbow.position.copy(b)
     upper(a,b)
-    lower(b,target)
+    lower(b,target,0,.945)
     bands[0](b,target,.23,.41)
     bands[1](b,target,.5,.57)
-    bands[2](b,target,.9,1)
+    bands[2](b,target,.875,.971)
     hand.position.copy(target)
     if(fall)hand.quaternion.setFromUnitVectors(v(0,0,-1),target.clone().sub(b).normalize())
-    for(const f of hand.children)if(f.name==='wave'){
-      f.position.z=-.116-wave*.037
-      f.scale.z=.044+wave*.034
-      f.rotation.y=(f.position.x<-.03?1:-1)*wave*.38
-    }
+    fingers.forEach((f,i)=>{
+      const raised=wave && i<2
+      f.position.z=-.116-(raised?wave*.037:0)
+      f.scale.z=lengths[i]+(raised?wave*.015:0)
+      f.rotation.y=-side*(i-1.5)*.07+(raised?(i?-.34:.25)*wave:0)
+      f.rotation.x=-.14+(i>=2?-wave*.7:0)
+    })
     if(!fall && weight===1 && !wave)return hand.localToWorld(v(0,-.05,-.045))
   }
 }

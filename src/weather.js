@@ -129,9 +129,17 @@ export function pavement(map,dry,shadow){
     shader.uniforms.lamps={value:shadow.lamps}
     shader.uniforms.cover={value:shadow.cover}
     shader.uniforms.tint={value:shadow.tint}
+    shader.uniforms.skids={value:shadow.scuffs.map}
+    shader.uniforms.skidWindow={value:shadow.scuffs.range}
     shader.uniforms.pools={value:moisture}
     shader.uniforms.rain={value:dry?.62:1}
-    shader.fragmentShader='uniform vec4 cover; uniform vec3 tint; uniform vec2 limbPoints[4],grounded; varying vec2 boardPos; uniform vec2 lamps; uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
+    shader.fragmentShader=`
+      uniform sampler2D skids;
+      uniform vec2 skidWindow;
+      vec4 strokeAA(vec4 d,vec4 hw,vec4 px){
+        return clamp(.5-(abs(d)-hw)/px,0.,1.)*min(2.*hw/px,1.);
+      }
+    `+'uniform vec4 cover; uniform vec3 tint; uniform vec2 limbPoints[4],grounded; varying vec2 boardPos; uniform vec2 lamps; uniform vec4 underbody; uniform sampler2D pools; uniform float rain;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         vec2 st=vMapUv*vec2(1.,.107);
         float water=texture2D(pools,st).r*.74+texture2D(pools,st*vec2(1.7,.58)+.23).r*.26;
@@ -150,6 +158,17 @@ export function pavement(map,dry,shadow){
         float wet=smoothstep(.573,.632,water-crown+(diffuseColor.g-.21)*.11)*rain;
         wet*=1.-roof*smoothstep(.12,.45,cover.w);
         diffuseColor.rgb*=1.-wet*.76;
+        // The two columns hold the centres and weights of both palms
+        // and soles. Let the road texture break up their feathered edges.
+        float row=(vMapUv.y*6.-skidWindow.x)*skidWindow.y;
+        float scan=row+.5/float(textureSize(skids,0).y);
+        vec4 trackOffset=vMapUv.x*6.-3.-texture2D(skids,vec2(.25,scan)).rgba;
+        vec4 pressure=texture2D(skids,vec2(.75,scan)).rgba;
+        vec4 width=vec4(.023,.023,.039,.039);
+        vec4 edge=strokeAA(trackOffset,width,max(fwidth(trackOffset),width*1.25));
+        float grit=clamp(.65+(diffuseColor.g-.13)*3.2,.34,1.);
+        float scuff=min(.42,dot(edge,pressure))*smoothstep(.0,.21,row)*grit;
+        diffuseColor.rgb*=1.-scuff*(1.-wet*.85);
         float roughnessFactor=mix(.92,.094,wet);
       `)
       .replace('#include <opaque_fragment>',`

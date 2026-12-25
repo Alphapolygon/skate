@@ -379,7 +379,7 @@ function playback(elapsed){
   const camera=controls.camera
   const options={...opts,camera,rider:watching?personal().rider:opts.rider}
   const pass=inserts.find(c=>c.start<=playhead && playhead<c.end)
-  draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges,pass,rate})
+  draw({mode,r:pose,time:playhead,opts:options,hour:pose.hour,verges,pass,rate,frames})
   if(playhead>=r.time && rate>0)results()
 }
 function results(){
@@ -593,7 +593,7 @@ function frame(now){
   if(mode==='replay')playback(wasReplay?elapsed:0)
   else{
     const ghost=mode==='ride' && rival && r.time<rival.time?sample(rival.frames,r.time):null
-    draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,rival:ghost})
+    draw({mode,r,time:mode==='menu'?time:r.time,opts,hour,rival:ghost,frames:mode==='menu'?null:frames})
   }
   requestAnimationFrame(frame)
 }

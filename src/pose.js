@@ -16,8 +16,8 @@ function joint(a,b,pole,upper,lower){
 
 // Intersect the two actual asphalt triangles in each nearby metre of road.
 // Banking changes through a corner, so the deck plane alone can leave a gap.
-const ray=new T.Ray(),hit=v(),a0=v(),b0=v(),a1=v(),b1=v()
-function ground(body,p,target,offset){
+const ray=new T.Ray(),hit=v(),bary=v(),a0=v(),b0=v(),a1=v(),b1=v()
+function ground(body,p,target,offset,print){
   const origin=body.localToWorld(target.clone().add(offset))
   ray.direction.set(0,-1,0).transformDirection(body.matrixWorld)
   ray.origin.copy(origin).addScaledVector(ray.direction,-.25)
@@ -27,8 +27,17 @@ function ground(body,p,target,offset){
   for(let i=first+1;i<=first+4;i++){
     a1.fromArray(point(i,-3))
     b1.fromArray(point(i,3))
-    if(ray.intersectTriangle(a0,b0,b1,false,hit)||ray.intersectTriangle(a0,b1,a1,false,hit)){
+    const firstHalf=ray.intersectTriangle(a0,b0,b1,false,hit)
+    if(firstHalf||ray.intersectTriangle(a0,b1,a1,false,hit)){
       target.y+=.25-hit.distanceTo(ray.origin)
+      // Convert the exact triangle hit back to the road mesh's UVs in
+      // metres. Only the visual slide recorder needs this extra work.
+      if(print){
+        T.Triangle.getBarycoord(hit,a0,firstHalf?b0:b1,firstHalf?b1:a1,bary)
+        print.x=firstHalf?3-6*bary.x:6*bary.y-3
+        print.s=firstHalf?i-1+bary.z:i-bary.x
+        print.pos=hit.clone()
+      }
       break
     }
     a0.copy(a1)
@@ -62,7 +71,7 @@ export function posture(p,time,base,body,torso,head){
   head.rotation.set(.18-p.tuck*.06,-p.lean*.42-curve*2,p.lean*.18)
   torso.updateMatrix()
 }
-export function armPose(p,side,parent,torso,hand,fall){
+export function armPose(p,side,parent,torso,hand,fall,print){
   const wave=side===1&&!fall?p.wave:0
   const inside=Math.max(0,p.lean*side)
   const slide=Math.max(inside,p.drag)
@@ -80,13 +89,13 @@ export function armPose(p,side,parent,torso,hand,fall){
     offset.clampLength(0,Math.sqrt(Math.max(0,.66**2-(target.y-a.y)**2)))
     target.x=a.x+offset.x
     target.z=a.z+offset.z
-    ground(parent,p,target,v(0,-.05,-.045).applyQuaternion(hand.quaternion))
+    ground(parent,p,target,v(0,-.05,-.045).applyQuaternion(hand.quaternion),print)
   }else target.sub(a).clampLength(0,.655).add(a)
   const b=joint(a,target,v(side,-.75,.3),.326,.337)
   b.y=Math.max(.083,b.y)
   return {a,b,target,weight,wave}
 }
-export function legPose(p,side,parent,hip,shoe,fall){
+export function legPose(p,side,parent,hip,shoe,fall,print){
   const inside=Math.max(0,side*p.lean),outside=Math.max(0,-side*p.lean)
   const reach=inside*(1-.28*p.tuck)
   const brake=p.drag
@@ -99,7 +108,7 @@ export function legPose(p,side,parent,hip,shoe,fall){
   foot.sub(hip).clampLength(0,.862).add(hip)
   shoe.rotation.set(-.12-.43*p.tuck+.17*brake,-side*(.09+.62*reach),-side*(.12+.55*reach+.17*brake))
   shoe.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,-side*(.21+.46*reach)*(1-.65*p.tuck),0,'YXZ')),weight)
-  if(!fall && weight===1)ground(parent,p,foot,v(0,.058,-.142).applyQuaternion(shoe.quaternion))
+  if(!fall && weight===1)ground(parent,p,foot,v(0,.058,-.142).applyQuaternion(shoe.quaternion),print)
   const bendAt=joint(hip,foot,v(side*(-.145+.035*brake-.24*reach),1,0),.43,.44)
   return {bendAt,foot,weight}
 }

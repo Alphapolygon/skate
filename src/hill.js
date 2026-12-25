@@ -348,11 +348,11 @@ function markers(scene){
   }
   finish()
 }
-export function hill(scene,hdr){
+export function hill(scene,hdr,scuffs){
   let loaded,land,chunks,span,structure,fill
   const lamp=new T.PointLight(0xffbf84,0,10.5,1.42)
   scene.add(lamp)
-  const shade={car:new T.Vector4(),lamps:new T.Vector2(),cover:new T.Vector4(),tint:new T.Color(),board:new T.Matrix4(),
+  const shade={scuffs,car:new T.Vector4(),lamps:new T.Vector2(),cover:new T.Vector4(),tint:new T.Color(),board:new T.Matrix4(),
     limbs:Array.from({length:4},()=>new T.Vector2()),grounded:new T.Vector2()}
   function rebuild(){
     if(land){

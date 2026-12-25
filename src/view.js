@@ -9,6 +9,7 @@ import {rider} from './rider.js'
 import {drift} from './drift.js'
 import {seam} from './landmarks.js'
 import {motion,spray,dust} from './motion.js'
+import {slides} from './slides.js'
 import {tumble} from './crash.js'
 
 export function view(canvas){
@@ -17,7 +18,8 @@ export function view(canvas){
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.065,300)
   const capture=lens(renderer)
-  const update=hill(scene,renderer.extensions.has('EXT_color_buffer_float'))
+  const scuffs=slides(scene)
+  const update=hill(scene,renderer.extensions.has('EXT_color_buffer_float'),scuffs)
   const traffic=vehicles(scene)
   const pip=rider(scene,false),kit=rider(scene,true)
   const shadow=ghost(scene)
@@ -40,7 +42,7 @@ export function view(canvas){
   }
   window.addEventListener('resize',resize)
   resize()
-  return function draw({mode,r,time,opts,hour,verges,pass,rival,rate=1}){
+  return function draw({mode,r,time,opts,hour,verges,pass,rival,frames,rate=1}){
     const menu=mode==='menu',prepare=mode==='prepare'
     const p=r.p,s=p.s
     const nearby=traffic.place(r)
@@ -146,6 +148,7 @@ export function view(canvas){
     animate(p,time,r.off,!fall && !opts.calm && (prepare||mode==='ride'||mode==='replay' && !trackside))
     const debris=opts.calm || impact?.vehicle!=null?null:impact
     scatter(s,prepare?{age:.22,v:p.v,side:1}:debris)
+    scuffs.update(frames,r,opts.calm)
     tracks(player,p,r.time,cam,!menu && !prepare && !opts.calm)
     if(trackside){
       cam.updateMatrixWorld()
