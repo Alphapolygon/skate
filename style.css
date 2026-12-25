@@ -293,7 +293,9 @@ body.clean-replay{cursor:none}
 #scopes button[aria-pressed=true],#pages button:hover:enabled{color:var(--ink);background:var(--accent)}
 #filters button,#score-check button{color:var(--accent)}
 #filters{margin:8px 0}
-.standing{display:grid;grid-template-columns:10% 29% 15% 16% 30%;padding:8px 0;border-bottom:1px solid #fff2;font:19px Cond;letter-spacing:.04em}
+#panel:has(#standings){width:min(560px,calc(100vw - 32px));padding-inline:clamp(12px,4vw,32px)}
+.standing{display:grid;grid-template-columns:9% 41% 12% 13% 25%;padding:8px 0;border-bottom:1px solid #fff2;font:19px Cond;letter-spacing:.04em}
+.standing span:nth-child(2){overflow-wrap:anywhere;letter-spacing:0}
 .standing span:nth-child(n+3){text-align:right}
 .standing.self{color:var(--accent);background:#d1ff380d}
 .labels{font-size:15px;text-transform:uppercase;color:#b8c5c6}
@@ -301,18 +303,21 @@ body.clean-replay{cursor:none}
 #pages button:not(#return){font-size:24px;padding:6px;max-width:62px}
 #panel button:disabled:not(.track){opacity:.42;cursor:default}
 #panel:has(.recap) .post{background:#ffffff0a;color:var(--accent);border:1px solid #d1ff3880;font:20px Cond;text-transform:uppercase;letter-spacing:.055em;padding:12px}
-#initials{display:block;color:white;background:#091c20;padding:8px;border:1px solid #dae7e8;border-radius:4px;width:100%;height:auto;margin:8px 0;font:32px Cond;letter-spacing:.22em;text-transform:uppercase}
+#rider-name{display:block;color:white;background:#091c20;padding:8px;border:1px solid #dae7e8;border-radius:4px;width:100%;height:auto;margin:8px 0;font:clamp(22px,6.6vw,32px) Cond;letter-spacing:.08em;text-transform:uppercase}
 #score-check{background:#112525;color:white;border:1px solid #fff4;text-align:center;padding:24px}
 #score-check::backdrop{background:#061619cf}
 @media(max-width:450px){
  #scopes button,#filters button,#pages button{font-size:15px}
- .standing{font-size:16px}
+ .standing{font-size:clamp(14px,4.2vw,16px);letter-spacing:0}
  .standing.labels{font-size:13px}
  #panel h2{font-size:31px}
 }
 @media(min-width:730px){#panel .recap{grid-row:2/10}}
 .standing{align-items:center}
 .standing small{display:block;color:#b8c5c6;font:12px Barlow;letter-spacing:0}
+@media(min-width:510px){
+ .standing small{display:inline-block;margin-left:8px}
+}
 #scores{min-height:44px}
 @media(max-width:370px){#scores{font-size:12px;padding:8px}#chooser{gap:0}#prev,#next{width:26px}}
 #personal{background:#091c20d9;padding:11px 16px;border-radius:5px;min-height:44px}

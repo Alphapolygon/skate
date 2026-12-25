@@ -1,4 +1,4 @@
-import {version,validRace,verify} from '../src/run.js'
+import {version,validRace,validName,verify} from '../src/run.js'
 
 // A private Durable Object handles the full 120 Hz physics workload.
 // One instance per track keeps its road cache warm. No replay is stored.
@@ -62,8 +62,7 @@ const saveBest=`INSERT INTO bests
         (excluded.week=bests.week AND excluded.value>bests.value)`
 
 async function submit(env,request,player,country,body,now,reply){
-  if(!body||body.version!==version||typeof body.inputs!=='string'||typeof body.name!=='string'||
-    !/^[A-Z]{3}$/.test(body.name)||
+  if(!body||body.version!==version||typeof body.inputs!=='string'||!validName(body.name)||
     Object.keys(body).some(k=>!['version','name','inputs','ticket','challenge'].includes(k)))
     return reply({error:'replay'},422)
   const {ticket,challenge}=body

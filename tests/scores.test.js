@@ -122,6 +122,27 @@ function service(t,now=Date.now()){
 
 
 
+test('leaderboard names accept 1–10 letters and preserve three-letter scores',async t=>{
+  const {api,prepare,verify}=service(t)
+  for(const [id,seed,name] of [['a',410,'KIT'],['b',411,'J'],['c',412,'DOWNHILLER']]){
+    const config={...race,seed}
+    const {body}=pilot(config)
+    const run=await prepare({...body,name},id,140000,config)
+    if(id==='a'){
+      for(const invalid of ['',null,['KIT'],'a','A B','ABC1','ABCDEFGHIJK']){
+        assert.equal((await api({body:{...run,name:invalid},id})).status,422)
+      }
+      assert.equal(verify.mock.callCount(),0)
+    }
+    assert.equal((await api({body:run,id})).status,200)
+  }
+  for(const query of ['?scope=world','?scope=country&metric=passes&period=week']){
+    const {data}=await api({query,id:'c'})
+    assert.deepEqual(data.rows.map(r=>r.name).sort(),['DOWNHILLER','J','KIT'])
+    assert.equal(data.mine.name,'DOWNHILLER')
+  }
+})
+
 test('verified rides match finish times and close passes on all eight leaderboards',async t=>{
   const {db,api,prepare}=service(t)
   for(const track of [0,1,2,3])for(const rush of [false,true]){

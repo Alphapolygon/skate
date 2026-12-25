@@ -5,6 +5,10 @@ import {tracks} from './tracks.js'
 // The score service never needs to trust a reported finish time.
 export const version=1
 export const limit=300/dt
+export const maxNameLength=10
+export function validName(name){
+  return typeof name==='string' && name.length<=maxNameLength && /^[A-Z]+$/.test(name)
+}
 export function validRace(race){
   return !!race && typeof race==='object' && Object.keys(race).length===3 &&
     Number.isInteger(race.track) && !!tracks[race.track] &&

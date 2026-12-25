@@ -46,7 +46,7 @@ Each course and mode stores the fastest recorded finish of up to five minutes on
 
 ## Leaderboards
 
-On GitHub Pages, choose **Post run** after finishing to submit three initials and a verified replay. **World**, **Country** and **Device** each have weekly and all-time boards for fastest descents and most near misses. Posting is optional. [Score service and privacy details](CLOUDFLARE.md).
+On GitHub Pages, choose **Post run** after finishing to submit a leaderboard name (1–10 letters, A–Z) and a verified replay. **World**, **Country** and **Device** each have weekly and all-time boards for fastest descents and most near misses. Posting is optional. [Score service and privacy details](CLOUDFLARE.md).
 
 ## Tracks
 

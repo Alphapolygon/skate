@@ -4,13 +4,13 @@ The [game](https://alphapolygon.github.io/skate/) is static. Its leaderboard use
 
 ## Player flow
 
-Each start requests a signed 15-minute ticket tied to an anonymous browser identifier, the rules version, track, mode and randomized traffic seed. The request runs in parallel with gameplay. Offline runs can still unlock tracks and save local times. On the results screen, choose **Post run** and enter three initials. The verification widget loads only after you confirm. Online posting supports up to five minutes of riding per descent.
+Each start requests a signed 15-minute ticket tied to an anonymous browser identifier, the rules version, track, mode and randomized traffic seed. The request runs in parallel with gameplay. Offline runs can still unlock tracks and save local times. On the results screen, choose **Post run** and enter a leaderboard name of 1–10 letters (A–Z). The game converts lowercase letters to uppercase and remembers the last successfully posted name. The verification widget loads only after you confirm. Online posting supports up to five minutes of riding per descent.
 
 The Worker checks the challenge, the ticket and the elapsed wall time. It resimulates the controls with the same physics, traffic, collisions and boost logic as the game. It derives the finish time in hundredths, near misses and falls. It rejects a truncated run, extra input after the finish, unknown controls, unsupported versions and mismatched tickets. A retry of an accepted run is idempotent. Verification checks whether the run was possible. It cannot rule out scripted inputs, deliberate seed selection or multiple browser identities.
 
 World and Country show the best result per player for each track, mode and metric. Fastest times and most near misses are ranked separately. Weekly boards reset Monday at 00:00 UTC. Ties favor the earlier result. The first 100 and your own rank are available. Device shows local results, including the saved top ten and up to 200 recent runs per track and mode.
 
-Posting shares initials, a country code derived from the connection, finish time, falls and near misses. D1 stores a hash of the device token, personal bests, timestamps and verification receipts. It does not store raw replays, IP addresses or Turnstile tokens. Clearing site data removes the device token and local records. Published results remain.
+Posting shares your leaderboard name, a country code derived from the connection, finish time, falls and near misses. D1 stores a hash of the device token, personal bests, timestamps and verification receipts. It does not store raw replays, IP addresses or Turnstile tokens. Clearing site data removes the device token and local records. Published results remain.
 
 ## Maintenance
 

@@ -1,4 +1,4 @@
-import {version,pack} from './run.js'
+import {version,pack,maxNameLength,validName} from './run.js'
 import {challenge} from './turnstile.js'
 
 const origin=location.origin==='https://alphapolygon.github.io'?'https://keep-rolling-scores.janne-piekkola.workers.dev':''
@@ -55,21 +55,25 @@ export function rankings({read,save,dialog,back,format}){
   function entry(boards){
     const signal=dialog('Post <em>run</em>',
       '<div class="result">'+format(current.time/100)+'</div><p>'+boards.course.name+' · '+boards.mode+'</p>'+
-      '<label for="initials">Three initials</label><input id="initials" type="text" autocomplete="off" autocapitalize="characters" maxlength="3" spellcheck="false">'+
-      '<p>Posting shares your initials, country, time, near misses and falls. The server replays your inputs to check the run.</p>'+
+      '<label for="rider-name">Leaderboard name · 1–'+maxNameLength+' letters (A–Z)</label><input id="rider-name" type="text" autocomplete="off" autocapitalize="characters" maxlength="'+maxNameLength+'" spellcheck="false">'+
+      '<p>Posting shares your leaderboard name, country, time, near misses and falls. The server replays your inputs to check the run.</p>'+
       '<p id="status" role="status"></p>',
       [['Post run',submit,'primary'],['Back',back]],back)
-    const input=$('initials'),button=$('panel').querySelector('.primary'),status=$('status')
-    input.value=/^[A-Z]{3}$/.test(read('name'))?read('name'):'ACE'
+    const input=$('rider-name'),button=$('panel').querySelector('.primary'),status=$('status')
+    const saved=read('name')
+    input.value=validName(saved)?saved:'ACE'
     input.focus();input.select()
     input.oninput=()=>{
-      input.value=input.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3)
-      button.disabled=input.value.length!==3
+      const clean=s=>s.toUpperCase().replace(/[^A-Z]/g,'').slice(0,maxNameLength)
+      const caret=clean(input.value.slice(0,input.selectionStart)).length
+      input.value=clean(input.value)
+      input.setSelectionRange(caret,caret)
+      button.disabled=!validName(input.value)
     }
     input.onkeydown=e=>{if(e.key==='Enter')button.click()}
     async function submit(){
       const name=input.value
-      if(button.disabled||!/^[A-Z]{3}$/.test(name))return
+      if(button.disabled||!validName(name))return
       input.disabled=button.disabled=true
       status.textContent='Checking run ticket…'
       const ticketData=await pass
@@ -116,14 +120,14 @@ export function rankings({read,save,dialog,back,format}){
       rows.slice(page*8,(page+1)*8).forEach((row,i)=>{
         const item=document.createElement('div')
         item.className='standing'+(row.me?' self':'')
-        const code=row.country?' '+row.country:''
-        for(const label of [page*8+i+1,row.name+code,row.falls??'–',row.passes??'–',format(row.time/100)]){
+        const columns=[page*8+i+1,row.name,row.falls??'–',row.passes??'–',format(row.time/100)]
+        for(const [column,label] of columns.entries()){
           const cell=document.createElement('span')
           cell.textContent=label
-          if(scope==='device'&&label===row.name){
-            const date=document.createElement('small')
-            date.textContent=new Date(row.date).toLocaleDateString()
-            cell.append(date)
+          if(column===1 && (scope==='device'||row.country)){
+            const detail=document.createElement('small')
+            detail.textContent=scope==='device'?new Date(row.date).toLocaleDateString():row.country
+            cell.append(detail)
           }
           item.append(cell)
         }
