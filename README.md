@@ -73,7 +73,7 @@ Slide a thumb between the steering arrows to ease into a turn while your other t
 
 Settings → Graphics cycles through Low, Medium, High and Ultra. Low caps resolution and skips ambient occlusion and camera motion blur. Medium adds contact shading and directional blur. High and Ultra sample reflected colour from nearby surfaces and capture scenery in the visor, vehicle paint and glass, with denser shading and higher resolution on Ultra. Touch devices default to Medium and desktops to High. Reduced motion keeps the foliage still and disables camera smear and skew.
 
-The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. Reduced motion keeps the horizon steady. Settings also include remappable keys, toggle controls for tuck and drag.
+The helmet view follows your lean. Cycle views during a descent or choose a camera in Settings. In daylight the camera adjusts quickly to the road. Bright sky can briefly wash out as you emerge from the trees or a tunnel. Reduced motion keeps the horizon steady and disables automatic exposure changes. Settings also include remappable keys, toggle controls for tuck and drag.
 
 Every track has three cumulative splits and a separate local top ten. The comparison uses the best time for your selected track. Records and unlocks stay in this browser and are lost if site data is cleared. When storage is unavailable they last only until reload.
 

@@ -216,10 +216,17 @@ export function lens(renderer){
         col+=glow*(.28+night*.31);
         col=lightField(uv,eye,aerialPerspective(eye,col));
         // Slightly cool overexposed highlights, with less contrast after dark.
-        vec2 meter=texture2D(gain,vec2(.5)).rg;
+        vec4 meter=texture2D(gain,vec2(.5));
         col+=lensLight(uv,meter.g);
         float exposure=mix(1.34,1.08,night)+adapt*(meter.r-.5)*mix(.81,.23,night);
+        float automatic=daylight*adapt;
+        exposure=mix(exposure,3.*meter.a,automatic);
         col*=exposure*(1.-edge*edge*.39);
+        // Let the sky reach sensor white before the film shoulder compresses
+        // it. Distance and luminance protect traffic, road paint and snow.
+        float bright=dot(col,vec3(.2126,.7152,.0722));
+        float burn=automatic*meter.b*smoothstep(.83,1.73,bright);
+        col+=vec3(3.2)*burn*smoothstep(60.,205.,-eye.z);
         col*=mix(vec3(1.),vec3(.99,1.04,1.12),smoothstep(.15,.83,col.g));
         if(wake+boost>0.){
           float line=atan(d.y,abs(d.x))*46.;
@@ -265,15 +272,18 @@ export function lens(renderer){
       return
     }
     const dt=t-previousTime
-    const moving=view && view===previousView && dt>0 && dt<.1 && !still && quality>0
+    // Start fresh at a lens change or a hard cut on the replay timeline.
+    const delta=oldView.multiply(cam.matrixWorld).elements
+    const cut=view!==previousView || delta[10]<.65 ||
+      delta[12]**2+delta[13]**2+delta[14]**2>16
+    const moving=!cut && view && dt>0 && dt<.1 && !still && quality>0
     uniforms.rim.value=helmet?1:0
     uniforms.shutter.value=moving?Math.min(.94,.006/dt):0
     uniforms.skew.value=0
     if(moving){
       uniforms.reprojection.value.multiplyMatrices(previous,cam.matrixWorld)
       if(helmet){
-        oldView.multiply(cam.matrixWorld)
-        uniforms.skew.value=T.MathUtils.clamp(oldView.elements[8]*.002/dt,-.006,.006)
+        uniforms.skew.value=T.MathUtils.clamp(delta[8]*.002/dt,-.006,.006)
       }
     }
     previousTime=t
@@ -286,7 +296,7 @@ export function lens(renderer){
       const x=-.5*p[0]/source.z,y=-.5*p[5]/source.z
       solar.value.set(.5+x*source.x,.5+y*source.y,x*.016,y*.016)
     }else solar.value.set(-1,-1,0,0)
-    const level=meter.next(t)
+    const level=meter.next(t,air.daylight,cut)
     quad.material=meter.material
     renderer.setRenderTarget(level)
     renderer.render(screen,camera)

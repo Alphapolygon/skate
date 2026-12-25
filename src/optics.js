@@ -194,13 +194,13 @@ export function lightMeter(film,hdr,solar){
   const targets=Array.from({length:2},()=>new T.WebGLRenderTarget(1,1,{
     type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:false
   }))
-  const uniforms={frame:{value:film.texture},depth:{value:film.depthTexture},solar,previous:{value:null},elapsed:{value:0}}
+  const uniforms={frame:{value:film.texture},depth:{value:film.depthTexture},solar,previous:{value:null},elapsed:{value:0},daylight:{value:0}}
   const material=new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,vertexShader,
     fragmentShader:`
       uniform sampler2D frame,previous,depth;
       uniform vec4 solar;
-      uniform float elapsed;
+      uniform float elapsed,daylight;
       // Meter the apparent disc once, not once per screen pixel. Only
       // clear sky reaches the far plane. Foliage and ridges occlude glare.
       float visibility(){
@@ -216,30 +216,47 @@ export function lightMeter(film,hdr,solar){
         return light/24.*(1.-smoothstep(.46,.5,max(edge.x,edge.y)));
       }
       void main(){
-        float sum=0.,weight=0.;
-        for(int j=0;j<9;j++)for(int i=0;i<15;i++){
-          vec2 uv=(vec2(i,j)+.5)/vec2(15.,9.);
+        // Weight the road ahead. Blend in a bounded arithmetic mean so
+        // emerging sunlight can pull exposure down even under a dark canopy.
+        float sum=0.,weight=0.,linear=0.;
+        for(int j=0;j<12;j++)for(int i=0;i<20;i++){
+          vec2 uv=(vec2(i,j)+.5)/vec2(20.,12.);
           vec2 d=uv-vec2(.5,.53);
           float w=1./(1.+12.*dot(d,d));
           vec3 color=textureLod(frame,uv,0.).rgb;
-          sum+=w*log2(clamp(dot(color,vec3(.2126,.7152,.0722)),.014,.95));
+          float luma=clamp(dot(color,vec3(.2126,.7152,.0722)),.014,.95);
+          sum+=w*log2(luma);
+          linear+=w*luma;
           weight+=w;
         }
-        float target=clamp(.48-.38*(sum/weight+2.87),0.,1.);
+        float mean=sum/weight;
+        float key=mix(mean,log2(linear/weight),.24);
+        float nightTarget=clamp(.48-.38*(mean+2.87),0.,1.);
+        float target=mix(nightTarget,clamp(.42-.28*(key+3.34),.06,1.),daylight);
         vec2 history=texture2D(previous,vec2(.5)).rg;
         float old=history.r;
-        float rate=target<old?6.6:2.55;
+        // Exponential response in stops. Daylight settles 90% of a step
+        // in ~85 ms closing the iris, ~130 ms opening it in shade.
+        float rate=target<old?mix(6.6,27.,daylight):mix(2.55,18.,daylight);
         float gain=mix(old,target,1.-exp(-elapsed*rate));
         float disc=visibility();
         // Ease in over several frames, but cover the lens immediately at a cut.
         float glare=min(disc,mix(history.g,disc,1.-exp(-elapsed*24.)));
-        gl_FragColor=vec4(gain,glare,0.,1.);
+        // Flag short overexposure on exits, using the exposure error
+        // rather than scripted distances or a timed white flash.
+        // Ignore small deviations from needles and road texture. Store
+        // the aperture and scaled exposure once for the full-screen pass.
+        float lag=max(0.,gain-target-.018);
+        float iris=smoothstep(.45,.82,gain+.28*glare+1.85*lag);
+        float exposure=1.43*exp2((gain-.42)*1.58);
+        gl_FragColor=vec4(gain,glare,iris,exposure/3.);
       }`
   })
   let last,index=0
-  return {material,next(t){
+  return {material,next(t,daylight,cut){
+    uniforms.daylight.value=daylight
     const dt=t-last
-    uniforms.elapsed.value=last===undefined||dt<0||dt>.5?6:dt
+    uniforms.elapsed.value=cut||last===undefined||dt<0||dt>.2?6:dt
     last=t
     uniforms.previous.value=targets[index].texture
     index=1-index
