@@ -31,15 +31,19 @@
     </div>
   </main>
   <footer id="footer">
-    <div id="stage"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg> Day run <i>/</i> Pip </div>
-    <button id="saved" class="plain" hidden>Saved film ↗</button>
+    <div id="chooser">
+      <button id="prev" aria-label="Previous rider">‹</button>
+      <button id="rider" aria-label="Change rider"><i></i><span>Rider <b>Pip</b></span></button>
+      <button id="next" aria-label="Next rider">›</button>
+    </div>
+    <div id="stage"><span id="localTime"></span></div>
+    <button id="scores" class="plain"><svg viewBox="0 0 24 24"><path d="M6 3H18V8C18 18 6 18 6 8ZM6 5H2Q2 12 8 12M18 5H22Q22 12 16 12M12 16V21M7 21H17"/></svg><span>Local times</span></button>
   </footer>
   <div id="hud" hidden>
     <div id="progress"><div id="fill"></div><i></i><i></i><i></i></div>
     <div id="clock"></div>
     <div id="speed"><strong></strong> KM/H</div>
     <div id="hint"></div><div id="cue"></div>
-    <div id="framing" hidden><i id="pip"></i><i id="kit"></i></div>
     <div id="touch">
       <button data-key="left">◀</button><button data-key="right">▶</button>
       <button data-key="wave">V</button><button data-key="drag">Drag</button><button data-key="tuck">Tuck</button>
@@ -48,7 +52,6 @@
   <div id="screen" hidden>
     <section role="dialog" aria-modal="true" aria-labelledby="heading" id="panel"></section>
   </div>
-  <div id="viewer" hidden><div id="film-caption"></div><button id="exit" class="plain">Exit film ✕</button></div>
   <div id="load">LOADING THE HILL…</div>
   <script type="module" src="./src/main.js"></script>
 </body>

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {point,bend,clamp,sample} from './ride.js'
+import {point,bend,clamp} from './ride.js'
 import {hill} from './hill.js'
 import {rider} from './rider.js'
 import {motion} from './motion.js'
@@ -17,11 +17,6 @@ export function view(canvas){
   scene.add(cam)
   const lamp=new T.PointLight(0xffdfae,0,20,1.3)
   scene.add(lamp)
-  const tail=[]
-  for(let i=0;i<34;i++){
-    const m=new T.Mesh(new T.BoxGeometry(.115,.025,.32),new T.MeshBasicMaterial({color:0xe6ff60,transparent:true,opacity:.88-i*.022,depthWrite:false}))
-    scene.add(m);tail.push(m)
-  }
   function resize(){
     cam.aspect=innerWidth/innerHeight
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2550000/(innerWidth*innerHeight))))
@@ -29,33 +24,15 @@ export function view(canvas){
   }
   window.addEventListener('resize',resize)
   resize()
-  return function draw({mode,r,time,opts,film}){
+  return function draw({mode,r,time,opts,hour}){
     const menu=mode==='menu'
-    let p=r.p,ghost=r.day?sample(r.day.frames,r.time):null
-    let night=!!r.day
-    if(film){
-      p=film.p
-      ghost=film.ghost
-      night=film.night
-    }
-    const s=p.s
-    pip.pose(ghost||(!night?p:null),time)
-    kit.pose(night?p:null,time)
-    const helmet=!menu && !film && opts.camera==='Helmet'
-    const player=night?kit:pip
-    pip.head.visible=!helmet||night
-    kit.head.visible=!helmet
-    // Pip is pass-through. Keep the camera out of the other helmet.
-    if(helmet && ghost && Math.abs(ghost.x-p.x)<.58 && ghost.s-p.s<.65)pip.base.visible=false
-    lamp.intensity=night?26:0
+    const p=r.p,s=p.s
+    const helmet=!menu && opts.camera==='Helmet'
+    const player=opts.rider==='Kit'?kit:pip
+    pip.pose(player===pip?p:null,time)
+    kit.pose(player===kit?p:null,time)
+    player.head.visible=!helmet
     lamp.position.fromArray(point(s+3,p.x,2.1))
-    tail.forEach((m,i)=>{
-      m.visible=!!(night && ghost && !film?.solo)
-      if(!m.visible)return
-      const pose=sample(r.day.frames,(film?.clock??r.time)-i*.04)
-      m.position.fromArray(point(pose.s,pose.x+.22*(i%2?1:-1),.072))
-      m.rotation.y=-bend(pose.s).angle
-    })
     let from,to,roll=0
     const vertical=cam.aspect<.82
     if(menu){
@@ -64,9 +41,6 @@ export function view(canvas){
       from=point(vertical?-2.65:-2.01,-1.46+.055*pan,1.0+.03*pan)
       to=point(3,vertical?1.45:.22,vertical?1.89:.52)
       roll=-.042
-    }else if(film){
-      ;({from,to,roll=0}=film)
-      cam.fov=film.fov||57
     }else if(helmet){
       // Follow the top mount, but look along the road instead of inheriting
       // the head's full yaw during a quick left-to-right transition.
@@ -91,11 +65,10 @@ export function view(canvas){
     cam.position.fromArray(from)
     cam.lookAt(...to);cam.rotateZ(roll)
     cam.updateProjectionMatrix()
-    const board=night?kit.base:pip.base
-    if(effects.parent!==board)board.add(effects)
-    animate(p,time,r.off,night,!opts.calm && mode==='ride')
-    update(s,night,cam)
+    const light=update(s,hour,cam)
+    lamp.intensity=light*26
+    if(effects.parent!==player.base)player.base.add(effects)
+    animate(p,time,r.off,light>.5,!opts.calm && mode==='ride')
     renderer.render(scene,cam)
   }
 }
-

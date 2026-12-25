@@ -28,12 +28,4 @@ export class RoadSound {
       this.wheels.freq.setTargetAtTime(340+p.v*47+Math.abs(p.lean)*360,t,.055)
     }
   }
-  shutter(){
-    if(!this.ctx)return
-    const t=this.ctx.currentTime
-    for(const d of [0,.087]){
-      this.wheels.gain.setValueAtTime(.8,t+d)
-      this.wheels.gain.exponentialRampToValueAtTime(.04,t+d+.042)
-    }
-  }
 }

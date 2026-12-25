@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
-import {point,bend,gates} from './ride.js'
+import {point,bend,gates,mix,length} from './ride.js'
 
 let seed=2345
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
@@ -176,19 +176,11 @@ export function sign(text,bg,fg){
 }
 function markers(scene){
   const {put,finish}=batch(scene)
-  for(const [i,{s,name}] of [...gates,{s:720,name:'Finish'}].entries()){
+  for(const [i,{s,name}] of [...gates,{s:length,name:'Finish'}].entries()){
     const yaw=-bend(s).angle
     for(const side of [-1,1]){
       put(box,point(s,side*3.13,1.57),'#ffffee',.15,3.4,.15,yaw)
       put(box,point(s,side*3.13,2.1),'#d0ff35',.19,1.25,.19,yaw)
-      if(i!==3){
-        put(box,point(s+4,side*3,1.1),'#202b30',.095,2.2,.095,yaw)
-        put(box,point(s+4,side*3,2.2),'#141928',.42,.3,.38,yaw)
-        put(rock,point(s+3.8,side*3,2.2),'#fc6140',.088,.088,.09)
-      }
-    }
-    if(i<3){
-      for(const d of [-6,6])ribbon(scene,s+d,s+d+1,-3,3,new T.MeshBasicMaterial({color:0xe3ff82,transparent:true,opacity:.43}),.018)
     }
     for(let n=0;n<16;n++)for(let row=0;row<(i===3?3:1);row++){
       if(i===3 || n%2===0)put(box,point(s+row*.36,(n-7.5)*.37,.022),(n+row)%2?'#222938':'#ffffff',.37,.016,.36,yaw,-bend(s).curve*1.35,Math.atan(.09))
@@ -250,20 +242,37 @@ export function hill(scene){
   const shadowCenter=new T.Vector3()
   const ambient=new T.HemisphereLight()
   scene.add(sun,sun.target,ambient)
-  let last
-  return (s,night,cam)=>{
+  // Interpolate local civil time. No location or network access required.
+  // hour, sky, fog, hemisphere, ground bounce, key light, fill strength, key strength, headlight
+  const dark=['#122346','#203765','#87b6ff','#8365b2','#87aaff',.93,1.13,1]
+  const dawn=['#ea9581','#fac4ac','#fdd1cf','#d98786','#ffab74',1.25,1.8,.4]
+  const day=['#92dafa','#bde6e7','#e3f2ff','#fde2c4','#ffedd0',1.55,2.55,0]
+  const evening=['#a172a5','#ffc3a0','#ecbce5','#d88270','#ffac54',1.17,2,.34]
+  const palette=[[0,...dark],[5,...dark],[6.5,...dawn],[9,...day],[16,...day],
+    [18.5,...evening],[20.5,...dark],[24,...dark]]
+  const daylight=['#bde3ed','#89c3d2','#62a8b7']
+  const moonlight=['#293a62','#1f3252','#142741']
+  scene.background=new T.Color()
+  scene.fog=new T.FogExp2(0,0)
+  let last,lamps
+  return (s,hour,cam)=>{
     for(const c of chunks)c.group.visible=c.start>s-80 && c.start<s+142
-    if(night!==last){
-      last=night
-      const bg=night?'#122346':'#92dafa'
-      scene.background=new T.Color(bg)
-      scene.fog=new T.FogExp2(night?'#203765':'#bde6e7',night?.024:.015)
-      mountains.forEach((m,i)=>m.color.set((night?['#293a62','#1f3252','#142741']:['#bde3ed','#89c3d2','#62a8b7'])[i]))
-      ambient.color.set(night?'#87b6ff':'#e3f2ff')
-      ambient.groundColor.set(night?'#8365b2':'#fde2c4')
-      ambient.intensity=night?.93:1.55
-      sun.color.set(night?'#87aaff':'#ffedd0')
-      sun.intensity=night?1.13:2.55
+    if(hour!==last){
+      last=hour
+      const i=palette.findIndex(key=>key[0]>hour)
+      const a=palette[i-1],b=palette[i],t=(hour-a[0])/(b[0]-a[0])
+      const f=t*t*(3-2*t)
+      const colors=[scene.background,scene.fog.color,ambient.color,ambient.groundColor,sun.color]
+      colors.forEach((c,j)=>c.set(a[j+1]).lerp(new T.Color(b[j+1]),f))
+      ambient.intensity=mix(a[6],b[6],f)
+      sun.intensity=mix(a[7],b[7],f)
+      lamps=mix(a[8],b[8],f)
+      scene.fog.density=mix(.015,.024,lamps)
+      mountains.forEach((m,j)=>m.color.set(daylight[j]).lerp(new T.Color(moonlight[j]),lamps).lerp(scene.fog.color,.28))
+      const phase=(hour-6)*Math.PI/12
+      offset.set(24*Math.cos(phase-1.25),19+16*Math.max(0,Math.sin(phase)),-14).setLength(120)
+      right.set(0,1,0).cross(offset).normalize()
+      up.copy(offset).cross(right).normalize()
     }
     sky.position.copy(cam.position)
     shadowCenter.fromArray(point(s+33))
@@ -273,5 +282,6 @@ export function hill(scene){
     }
     sun.target.position.copy(shadowCenter)
     sun.position.copy(shadowCenter).add(offset)
+    return lamps
   }
 }

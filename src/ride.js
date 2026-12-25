@@ -41,54 +41,13 @@ export function point(s,x=0,y=0) {
     mix(a.z,b.z,s-i)+x*Math.sin(angle)]
 }
 export const dt=1/120
-const fps=30
-export function sample(frames,t){
-  const k=clamp(t*fps,0,frames.length-1), i=Math.floor(k)
-  const a=frames[i],b=frames[i+1]||a
-  return {s:mix(a.s,b.s,k-i), x:mix(a.x,b.x,k-i), v:mix(a.v,b.v,k-i),
-    lean:mix(a.lean,b.lean,k-i), tuck:mix(a.tuck,b.tuck,k-i),
-    drag:mix(a.drag,b.drag,k-i), wave:mix(a.wave,b.wave,k-i)}
+
+export function ride() {
+  const p={s:0,x:0,v:4,lean:0,tuck:0,drag:0,wave:0}
+  return {p,splits:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false}
 }
-export function score(pip,kit,window=6) {
-  const gap=pip.s-kit.s, space=Math.abs(pip.x-kit.x)
-  if(Math.abs(gap)>window) return 'Pip was '+Math.abs(gap).toFixed(1)+' m '+(gap>0?'ahead':'behind')
-  if(Math.max(Math.abs(pip.x),Math.abs(kit.x))>3) return 'Outside the road'
-  if(space<1.2) return 'Too close · '+space.toFixed(1)+' m apart'
-  return ''
-}
-export function ride(day=null) {
-  const p={s:0,x:day?1.5:0,v:4,lean:0,tuck:0,drag:0,wave:0}
-  return {p,day,frames:[{...p}],shots:[],tick:0,time:0,dx:0,off:0,waveEnd:-1,done:false}
-}
-export function retry(r,index,offRoad=false) {
-  const source=offRoad?r:r.day||r
-  const shot=offRoad?null:source.shots[index]
-  const start=shot?shot.time-8:r.time-(offRoad?2.5:4)
-  let frame=clamp(Math.floor(start*fps),0,source.frames.length-1)
-  if(offRoad)while(frame>0 && Math.abs(source.frames[frame].x)>2.48)frame--
-  // Kit may have passed an earlier gate later than the new resync time.
-  // Preserve its original footage before truncating the main timeline.
-  if(source===r.day){
-    for(const a of r.shots.slice(0,index)){
-      if(a.clip || a.time+4<frame/fps)continue
-      const first=Math.max(0,Math.floor((a.time-2)*fps))
-      a.clip={start:first/fps,frames:r.frames.slice(first,first+6*fps)}
-    }
-  }
-  r.p={...source.frames[frame],wave:0}
-  if(source===r.day) r.p.x+=r.p.x<=0?1.55:-1.55
-  r.frames=r.frames.slice(0,frame)
-  // After resync, a gap in Kit's recording is filled along the recorded daylight path.
-  for(let i=r.frames.length;i<frame;i++) r.frames.push({...source.frames[i]})
-  r.frames.push({...r.p})
-  r.tick=frame*4
-  r.time=frame/fps
-  r.shots=r.shots.filter((_,i)=>gates[i].s<=r.p.s && i<index)
-  r.done=false
-  r.off=r.dx=0
-  r.waveEnd=-1
-}
-export function step(r,input,window=6) {
+
+export function step(r,input) {
   if(r.done) return
   const p=r.p
   r.time=++r.tick*dt
@@ -99,27 +58,38 @@ export function step(r,input,window=6) {
   p.wave=clamp(Math.min((r.waveEnd-r.time)*7,(r.time+1-r.waveEnd)*7),0,1)
   const scrub=clamp((Math.abs(p.x)-2.69)*2.8,0,1)
   const slope=(elevation(p.s)-elevation(p.s+1))-.09
-  const gap=r.day?sample(r.day.frames,r.time).s-p.s:0
-  // Extra tuck power when catching a faster recorded line.
-  const goal=9.95+slope*9+p.tuck*(2.25+clamp(gap*.28,0,3.8))-p.drag*(3.48+clamp(-gap*.18,0,1.9))
+  const goal=9.95+slope*9+p.tuck*2.25-p.drag*3.48
   p.v+=dt*((goal-p.v)*(drag?1.85:.82)-scrub*6.6-Math.abs(p.lean)*.24)
   p.v=clamp(p.v,3.6,16.5)
   const steer=p.lean*(4.25-p.tuck*.6+p.drag*.35)
   const drift=curve*p.v*p.v*.435
   r.dx=mix(r.dx,steer-drift,dt*(8-2*p.tuck+4*p.drag))
   p.x+=dt*r.dx
-  if(Math.abs(p.x)>3.36) return 'off'
+  if(Math.abs(p.x)>3.36){
+    // Put the board back on the asphalt. No rewinding the clock or skipping distance.
+    p.x=Math.sign(p.x)*1.6
+    p.v=3.6
+    r.dx=r.off=p.lean=p.tuck=0
+    return 'off'
+  }
   r.off=scrub
   const prev=p.s
-  p.s=Math.min(length,p.s+dt*p.v/(1-curve*p.x))
-  if(r.tick%4===0 || p.s===length) r.frames.push({...p})
-  const gate=gates[r.shots.length]
+  const travel=dt*p.v/(1-curve*p.x)
+  p.s=Math.min(length,p.s+travel)
+  const gate=gates[r.splits.length]
   if(gate && p.s>=gate.s){
-    const time=r.time-dt*(p.s-gate.s)/(p.s-prev)
-    const pip=r.day?sample(r.day.frames,time):null
-    const miss=pip?score(pip,{...p,s:gate.s},window):''
-    r.shots.push({time,miss,wave:!!(pip && !miss && pip.wave>.2 && p.wave>.2)})
-    return 'shot'
+    r.splits.push(r.time-dt*(p.s-gate.s)/travel)
+    return 'split'
   }
-  if(p.s===length){ r.done=true;return 'finish' }
+  if(p.s===length){
+    r.time-=dt*(1-(length-prev)/travel)
+    r.done=true
+    return 'finish'
+  }
 }
+
+export const riders=['Pip','Kit']
+export const rankTimes=entries=>entries.filter(a=>a && riders.includes(a.rider) &&
+  Number.isFinite(a.time) && a.time>0 && Number.isFinite(a.date) &&
+  Array.isArray(a.splits) && a.splits.length===gates.length && a.splits.every(Number.isFinite)
+).sort((a,b)=>a.time-b.time).slice(0,10)
