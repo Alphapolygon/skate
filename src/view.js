@@ -73,7 +73,7 @@ export function view(canvas){
       const {curve}=bend(s),still=opts.calm
       const speed=clamp((p.v-9)/25,0,1)
       cam.fov=(vertical?91:72)+(still?5:10*speed)
-      from=player.head.localToWorld(mount.set(0,.196,.082-.067*p.tuck)).toArray()
+      from=player.head.localToWorld(mount.set(0,.152-.027*p.tuck,.031-.058*p.tuck)).toArray()
       if(still)from=point(s-.61,p.x,.74)
       to=point(s+8.5,p.x*.94+(still?0:p.lean*.34),.37+.1*p.tuck)
       roll=still?0:-curve*2.9-p.lean*.072

@@ -1,0 +1,131 @@
+import * as T from '../vendor/three.module.min.js'
+
+const {sin,cos,PI}=Math
+const black=new T.MeshStandardMaterial({color:0x10151c,roughness:.52})
+const graphite=new T.MeshStandardMaterial({color:0x303743,roughness:.34,metalness:.25})
+const alloy=new T.MeshStandardMaterial({color:0xadb7c1,roughness:.31,metalness:.45})
+const cylinder=new T.CylinderGeometry(1,1,1,32)
+
+// A closed shell and all its inset panels use the same angular coordinates.
+// The front is -Z. Each row describes height, half width, nose and rear depth.
+const profile=[
+  [-.168,.158,.226,.139],[-.158,.174,.246,.156],[-.135,.187,.265,.175],
+  [-.091,.204,.272,.201],[-.069,.207,.260,.209],[-.046,.210,.237,.217],
+  [.025,.211,.230,.227],[.076,.204,.232,.220],[.099,.196,.231,.211],
+  [.128,.183,.212,.197],[.158,.159,.178,.177],[.184,.128,.139,.149],
+  [.204,.091,.092,.116],[.217,.047,.034,.073],[.221,0,-.018,.018]
+]
+function shellPoint(angle,row,offset=0){
+  const i=Math.min(Math.floor(row),profile.length-2)
+  const [height,width,nose,rear]=profile[i].map((n,j)=>T.MathUtils.lerp(n,profile[i+1][j],row-i))
+  const c=cos(angle),chin=T.MathUtils.clamp((7-row)/7,0,1)
+  const z=(rear-nose)*.5-c*((nose+rear)*.5+offset)
+  return [sin(angle)*(width+offset),height+(.5-.5*c)**2*chin*.056,z]
+}
+function surface(parent,mat,n,m,point){
+  const vertices=[],uv=[],indices=[]
+  for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
+    const xyz=point(i/n,j/m)
+    vertices.push(...xyz)
+    uv.push(.5+xyz[0]*2,j/m)
+    if(i && j){
+      const k=j*(n+1)+i
+      indices.push(k-n-2,k-1,k,k-n-2,k,k-n-1)
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  const part=new T.Mesh(geo,mat)
+  part.castShadow=part.receiveShadow=true
+  parent.add(part)
+  return part
+}
+function lacquer(kit){
+  const c=document.createElement('canvas')
+  c.width=512;c.height=2
+  const ctx=c.getContext('2d')
+  for(const [w,color] of kit?[[512,'#ef422b']]:
+      [[512,'#ffab0b'],[117,'#fff6df'],[86,'#131d29'],[15,'#ffbb10']]){
+    ctx.fillStyle=color
+    ctx.fillRect(Math.floor((512-w)/2),0,w,2)
+  }
+  const map=new T.CanvasTexture(c)
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=4
+  return new T.MeshStandardMaterial({map,roughness:.31})
+}
+
+// A smoked shield reflects a stylised treeline in world space. This avoids
+// rendering six more views of the track each frame for a moving cube map.
+function shield(){
+  return new T.ShaderMaterial({
+    uniforms:{sky:{value:new T.Color()}},
+    vertexShader:`
+      varying vec3 normalW,eye;
+      void main(){
+        vec4 world=modelMatrix*vec4(position,1.);
+        normalW=mat3(modelMatrix)*normal;
+        eye=cameraPosition-world.xyz;
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
+    fragmentShader:`
+      varying vec3 normalW,eye;
+      uniform vec3 sky;
+      void main(){
+        vec3 N=normalize(normalW),V=normalize(eye);
+        vec3 ray=reflect(-V,N);
+        float angle=atan(ray.x,ray.z);
+        float trees=.16+.16*sin(angle*5.)+.08*cos(angle*8.)+.032*sin(angle*39.)+.018*sin(angle*71.);
+        float clearing=smoothstep(trees-.12,trees+.09,ray.y);
+        float rim=pow(1.-clamp(dot(N,V),0.,1.),3.);
+        float glint=pow(max(0.,dot(ray,normalize(vec3(.6,.79,-.36)))),50.);
+        vec3 tint=mix(vec3(.026,.075,.105),vec3(.39,.68,.85),clearing);
+        tint*=.33+.67*smoothstep(-.2,.46,ray.y);
+        tint+=vec3(.11,.14,.16)*exp(-abs(ray.y+.27)*12.);
+        tint+=.13*exp(-abs(ray.y-.55)*14.);
+        vec3 color=vec3(.005,.009,.017)+sky*(tint*(.48+.38*rim)+glint*.93+rim*.17);
+        gl_FragColor=vec4(color,1.);
+      }`
+  })
+}
+
+export function helmet(root,kit){
+  const head=new T.Group()
+  root.add(head)
+  surface(head,lacquer(kit),80,14,(u,v)=>shellPoint((u*2-1)*PI,14*v))
+  surface(head,black,80,3,(u,v)=>shellPoint((u*2-1)*PI,v*1.14,.002))
+  surface(head,black,80,1,(u,v)=>shellPoint((u*2-1)*PI,0).map((n,i)=>i===1?n-.002*v:n*v))
+  // The rubber seal wraps around the entire aperture, tapering at each pivot.
+  function visor(u,v,seal){
+    const t=2*u-1,angle=t*(seal?1.402:1.337)
+    const corner=Math.pow(Math.abs(t),4)
+    const half=.072-.042*corner+(seal?.011:0)
+    const rise=(2*v-1)*half
+    const y=.019+.011*cos(angle)+rise
+    const curve=1-(2*v-1)**2
+    const out=(seal?0:.005)+.012*curve
+    return [sin(angle)*(.214+out*.56),y,-.009-cos(angle)*(.244+out-.115*rise)]
+  }
+  surface(head,black,64,12,(u,v)=>visor(u,v,true))
+  const glass=surface(head,shield(),64,12,(u,v)=>visor(u,v,false))
+  glass.onBeforeRender=(_,scene)=>glass.material.uniforms.sky.value.copy(scene.background)
+  for(const side of [-1,1]){
+    for(const [material,radius,x,depth] of [[black,.041,.211,.013],[graphite,.033,.218,.006],
+      [alloy,.014,.222,.004],[black,.007,.225,.003]]){
+      const pivot=new T.Mesh(cylinder,material)
+      pivot.position.set(x*side,.016,-.046)
+      pivot.rotation.z=PI/2
+      pivot.scale.set(radius,depth,radius)
+      head.add(pivot)
+    }
+    // Tapered intake slots across the brow, exhaust ports and chin bar.
+    for(const [angle,row,width,height] of [[.56,9.23,.158,.46],[2.5,8,.21,.53],
+      [.59,2.14,.205,.23],[.59,2.55,.17,.19]]){
+      surface(head,black,12,2,(u,v)=>shellPoint(side*(angle+.045*v)+(u*2-1)*width*(1-.25*v),row+v*height,.003))
+    }
+  }
+  return head
+}

@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js'
+import {helmet} from './helmet.js'
 import {point,bend,bankAngle} from './ride.js'
 
 const cube=new T.BoxGeometry()
@@ -164,29 +165,6 @@ function leg(parent,side){
     if(fall)shoe.quaternion.setFromUnitVectors(v(0,-.6,-.8),foot.clone().sub(bendAt).normalize())
   }
 }
-function helmet(root,kit){
-  const head=new T.Group()
-  root.add(head)
-  const paint=kit?0xf25537:0xffae0b
-  ball(head,paint,0,0,0,.216,.224,.227)
-  if(!kit){
-    // Helmet stripes follow the shell from chin guard to nape.
-    for(const [width,col,r] of [[.65,white,1.005],[.49,black,1.011],[.105,0xffbb10,1.016]]){
-      const shape=new T.SphereGeometry(1,48,8,0,Math.PI*2,(Math.PI-width)/2,width)
-      mesh(head,shape,col,0,0,0,.224*r,.216*r,.227*r).rotation.z=Math.PI/2
-    }
-  }
-  ball(head,black,0,-.021,-.078,.221,.143,.196)
-  ball(head,0x263c51,0,-.019,-.088,.219,.124,.197)
-  ball(head,paint,0,-.128,-.078,.188,.09,.19)
-  ball(head,black,0,-.139,0,.187,.063,.193)
-  for(const k of [-1,1]){
-    for(const [col,rad,x] of [[black,.059,.213],[0x979b91,.037,.221],[black,.016,.228]])
-      mesh(head,tube,col,k*x,-.025,-.031,rad,.017,rad).rotation.z=1.57
-    ball(head,black,k*.109,.108,.154,.019,.012,.014)
-  }
-  return head
-}
 export function rider(scene,kit){
   const base=new T.Group(),body=new T.Group(),torso=new T.Group()
   base.add(body);body.add(torso);scene.add(base)
@@ -260,8 +238,8 @@ export function rider(scene,kit){
       torso.rotation.z=-p.lean*.29
       torso.position.x=p.lean*.082
       torso.position.y=Math.sin(time*16)*.003
-      head.position.set(0,.554-.069*p.tuck+.037*p.drag,.476+.077*p.tuck)
-      head.rotation.set(.02-p.tuck*.175,-p.lean*.42-curve*2,p.lean*.18)
+      head.position.set(0,.607-.037*p.tuck+.026*p.drag,.497+.056*p.tuck)
+      head.rotation.set(.18-p.tuck*.06,-p.lean*.42-curve*2,p.lean*.18)
     }
     torso.updateMatrix()
     arms.forEach((move,i)=>contacts[i]=move(p,torso,fall?.joints[i]))
